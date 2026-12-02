@@ -2,9 +2,32 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --ink: rgb(20, 20, 20);
+  --sub: rgb(112, 112, 112);
+  --surface: rgb(255, 255, 255);
+  --muted: rgb(245, 245, 245);
+  --line: rgb(234, 234, 234);
+  --success: rgb(34, 197, 94);
+  --brand-gradient: linear-gradient(135deg, #FF7B45, #E0461A);
+}
+
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    background-color: var(--line);
+    background-image:
+      radial-gradient(ellipse 80% 50% at 15% -10%, rgba(255, 123, 69, 0.08), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 85% 0%, rgba(255, 255, 255, 0.55), transparent 60%);
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: "Inter Variable", "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    letter-spacing: -0.025em;
   }
 }
 
@@ -12,7 +35,23 @@
   font-variant-numeric: tabular-nums;
 }
 
+.card-surface {
+  background-color: #ffffff;
+  border: 1px solid #EAEAEA;
+  border-radius: 24px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -4px rgba(20, 20, 20, 0.06);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.card-surface:hover {
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05), 0 12px 28px -4px rgba(20, 20, 20, 0.09);
+}
+
 @media print {
+  body {
+    background: white !important;
+    background-image: none !important;
+  }
   body * {
     visibility: hidden;
   }
@@ -29,6 +68,7 @@
     color: black;
     padding: 24px;
     box-shadow: none !important;
+    border: none !important;
   }
   .no-print {
     display: none !important;

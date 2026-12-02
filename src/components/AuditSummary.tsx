@@ -1,22 +1,13 @@
 "use client";
 
 import React from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Cpu,
-  FileSpreadsheet,
-  IndianRupee,
-  ShieldAlert,
-  Stethoscope,
-  Building2,
-  Info,
-} from "lucide-react";
-import type { AuditReport } from "@/types/audit";
+import { Info } from "lucide-react";
+import type { AuditFlagStatus, AuditReport, IrdaiListType } from "@/types/audit";
 
 interface AuditSummaryProps {
   report: AuditReport;
   onOpenPacketModal: (defaultTab?: "letter" | "checklist" | "tpa") => void;
+  onFilterLedger?: (filter: "ALL" | "AT_RISK" | AuditFlagStatus) => void;
 }
 
 function formatINR(value: number): string {
@@ -26,174 +17,292 @@ function formatINR(value: number): string {
 export default function AuditSummary({
   report,
   onOpenPacketModal,
+  onFilterLedger,
 }: AuditSummaryProps) {
-  const { totals, room_rent_analysis: room, policy } = report;
+  const { totals, room_rent_analysis: room } = report;
+
+  const savingsPct =
+    totals.total_billed > 0
+      ? ((totals.total_potential_savings / totals.total_billed) * 100).toFixed(1)
+      : "0.0";
+
+  const listStats = (listType: IrdaiListType) => {
+    const matched = report.line_items.filter(
+      (i) => i.status === "HOSPITAL_OVERCHARGE" && i.matched_irdai_list === listType
+    );
+    return {
+      count: matched.length,
+      amount: matched.reduce((acc, i) => acc + i.contestable_amount, 0),
+    };
+  };
+
+  const list1 = listStats("LIST_I");
+  const list2 = listStats("LIST_II");
+  const list3 = listStats("LIST_III");
+  const list4 = listStats("LIST_IV");
 
   return (
     <section className="space-y-4">
-      {/* Metadata & Active Model Bar */}
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm lg:flex-row lg:items-center">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
-              <Building2 className="h-4 w-4 text-indigo-600" />
-              {report.hospital_name}
-            </span>
-            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {/* CARD 1: Financial Defense Overview */}
+        <section className="card-surface flex flex-col p-[18px]">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[14px] font-medium text-[#525252]">Total Provisional Bill</div>
+              <div className="mt-1.5 text-[28px] font-medium leading-none tracking-[-0.02em] text-[#141414] tabular-nums">
+                {formatINR(totals.total_billed)}
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[12.5px] text-[#525252]">
+                <span className="inline-flex h-6 items-center whitespace-nowrap rounded-full bg-green-100 px-2.5 text-[12px] font-semibold text-green-700 tabular-nums">
+                  ↓ {savingsPct}% ({formatINR(totals.total_potential_savings)})
+                </span>
+                <span>potential savings</span>
+              </div>
+            </div>
+            <span className="font-mono text-[12px] font-medium text-[#707070]">
               {report.audit_id}
             </span>
           </div>
-          <p className="text-xs text-slate-600">
-            <span className="font-semibold text-slate-800">{report.patient_name}</span>
-            {" • "}
-            {report.admission_date} to {report.discharge_date} ({report.stay_days} days)
-            {" • "}
-            <span className="font-medium text-slate-700">{report.diagnosis}</span>
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800"
-            title="Active extraction engine used for this audit"
-          >
-            <Cpu className="h-3.5 w-3.5" />
-            Model: {report.modelUsed}
-          </span>
-          <button
-            type="button"
-            onClick={() => onOpenPacketModal("letter")}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            Generate Dispute Letter & Checklist
-          </button>
-        </div>
-      </div>
-
-      {/* 4 Executive KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-500">
-            <span>Total Billed</span>
-            <IndianRupee className="h-4 w-4 text-slate-400" />
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => onOpenPacketModal("letter")}
+              className="h-11 rounded-2xl bg-gradient-to-b from-[#2A2A2A] to-[#141414] px-4 text-[14.5px] font-medium text-white shadow-[0_2px_8px_rgba(20,20,20,0.2)] transition-all hover:-translate-y-[0.5px] hover:from-[#363636] hover:to-[#141414] hover:shadow-[0_4px_12px_rgba(20,20,20,0.28)]"
+            >
+              Dispute Letter
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenPacketModal("checklist")}
+              className="h-11 rounded-2xl border border-[#EAEAEA] bg-[#F5F5F5] px-4 text-[14.5px] font-medium text-[#141414] transition-all hover:border-[#D4D4D4] hover:bg-[#EAEAEA]/80"
+            >
+              Doctor Notes
+            </button>
           </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-            {formatINR(totals.total_billed)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {report.line_items.length} itemized charges audited
-          </p>
-        </div>
 
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-emerald-700">
-            <span>Verified Payable</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-emerald-800 tabular-nums">
-            {formatINR(totals.verified_payable)}
-          </p>
-          <p className="mt-1 text-xs text-emerald-700">
-            {totals.approved_count} clean items + eligible room share
-          </p>
-        </div>
+          <div className="mt-4 flex-1 rounded-[20px] border border-[#EAEAEA] bg-[#F5F5F5]/60 p-2.5">
+            <div className="mb-2.5 flex items-center justify-between px-1">
+              <span className="text-[13px] font-medium text-[#141414]">Audit Breakdown</span>
+              <span className="text-[12px] font-medium text-[#525252]">
+                {report.line_items.length} items
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => onFilterLedger?.("APPROVED")}
+                className="rounded-[14px] border border-[#EAEAEA] bg-white p-2.5 text-left transition-all hover:-translate-y-[1px] hover:border-[#D4D4D4] hover:shadow-sm"
+              >
+                <div className="text-[12.5px] font-medium text-[#525252]">Payable</div>
+                <div className="mt-2 text-[14px] font-semibold text-[#141414] tabular-nums">
+                  {formatINR(totals.verified_payable)}
+                </div>
+                <div className="mt-1.5 text-[11.5px] font-medium text-green-600">Verified →</div>
+              </button>
 
-        <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-rose-700">
-            <span>Contestable Overcharges</span>
-            <ShieldAlert className="h-4 w-4 text-rose-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-rose-700 tabular-nums">
-            {formatINR(totals.contestable_overcharges)}
-          </p>
-          <p className="mt-1 text-xs text-rose-700">
-            Illegal IRDAI Annexure-I unbundled items
-          </p>
-        </div>
+              <button
+                type="button"
+                onClick={() => onFilterLedger?.("HOSPITAL_OVERCHARGE")}
+                className="rounded-[14px] border border-[#EAEAEA] bg-white p-2.5 text-left transition-all hover:-translate-y-[1px] hover:border-[#D4D4D4] hover:shadow-sm"
+              >
+                <div className="text-[12.5px] font-medium text-[#525252]">Overcharge</div>
+                <div className="mt-2 text-[14px] font-semibold text-[#141414] tabular-nums">
+                  {formatINR(totals.contestable_overcharges)}
+                </div>
+                <div className="mt-1.5 text-[11.5px] font-medium text-rose-600">IRDAI Lists →</div>
+              </button>
 
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5 shadow-sm">
-          <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-amber-800">
-            <span>At-Risk Deductions</span>
-            <AlertTriangle className="h-4 w-4 text-amber-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-amber-800 tabular-nums">
-            {formatINR(totals.at_risk_deductions)}
-          </p>
-          <p className="mt-1 text-xs text-amber-800">
-            Room-cap penalty + {report.doctor_checklist.length} missing doctor note(s)
-          </p>
-        </div>
-      </div>
-
-      {/* Room Rent Cap Breach Alert */}
-      {room.cap_breached && (
-        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-            <div className="space-y-1 text-xs">
-              <p className="text-sm font-bold text-amber-950">
-                Room-Rent Proportionate Deduction Triggered ({room.proportionate_deduction_pct}%)
-              </p>
-              <p className="text-amber-900">
-                Hospital billed{" "}
-                <strong className="tabular-nums">
-                  {formatINR(room.billed_room_rent_per_day)}/day
-                </strong>{" "}
-                for {room.room_days_billed} day(s) vs policy cap of{" "}
-                <strong className="tabular-nums">
-                  {formatINR(room.policy_room_cap_per_day)}/day
-                </strong>{" "}
-                ({policy.name}). Total room-cap & proportionate exposure:{" "}
-                <strong className="tabular-nums">
-                  {formatINR(room.proportionate_deduction_amount)}
-                </strong>
-                .
-              </p>
+              <button
+                type="button"
+                onClick={() => onFilterLedger?.("AT_RISK")}
+                className="rounded-[14px] border border-[#EAEAEA] bg-white p-2.5 text-left transition-all hover:-translate-y-[1px] hover:border-[#D4D4D4] hover:shadow-sm"
+              >
+                <div className="text-[12.5px] font-medium text-[#525252]">At Risk</div>
+                <div className="mt-2 text-[14px] font-semibold text-[#141414] tabular-nums">
+                  {formatINR(totals.at_risk_deductions)}
+                </div>
+                <div className="mt-1.5 text-[11.5px] font-medium text-amber-600">Cap &amp; Notes →</div>
+              </button>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenPacketModal("tpa")}
-            className="shrink-0 rounded-xl border border-amber-400 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-          >
-            View TPA Impact
-          </button>
-        </div>
-      )}
+        </section>
 
-      {/* Missing Doctor Note Quick Callout */}
-      {report.doctor_checklist.length > 0 && (
-        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 px-5 py-4 sm:flex-row sm:items-center">
-          <div className="flex items-start gap-3">
-            <Stethoscope className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" />
-            <div className="space-y-0.5 text-xs">
-              <p className="text-sm font-bold text-sky-950">
-                Pre-Discharge Action: {report.doctor_checklist.length} Clinical Note Amendment(s) Needed
-              </p>
-              <p className="text-sky-900">
-                {report.doctor_checklist.map((d) => d.item_name).join(", ")} lacks explicit clinical justification in the Discharge Summary. Add the treating doctor&apos;s note before TPA submission to protect{" "}
-                <strong className="tabular-nums">
-                  {formatINR(report.doctor_checklist.reduce((s, d) => s + d.amount, 0))}
-                </strong>
-                .
-              </p>
+        {/* CARD 2: Room-Rent Cap & IRDAI Unbundling */}
+        <section className="card-surface flex flex-col p-[18px]">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[14px] font-medium text-[#525252]">Room Tariff vs Cap</div>
+              <div className="mt-1.5 text-[28px] font-medium leading-none tracking-[-0.02em] text-[#141414] tabular-nums">
+                {room.room_days_billed > 0
+                  ? `${formatINR(room.billed_room_rent_per_day)}/day`
+                  : room.is_icu_stay
+                    ? "ICU Only"
+                    : "N/A"}
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[12.5px] text-[#525252]">
+                {room.cap_breached ? (
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-[#C23B12] tabular-nums">
+                    <span className="size-2 rounded-full bg-[#E0461A]" />
+                    {room.proportionate_deduction_pct}% prop. risk
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-green-700">
+                    <span className="size-2 rounded-full bg-green-500" />
+                    Within Cap
+                  </span>
+                )}
+                <span className="text-[#B0B0B0]">·</span>
+                <span>
+                  {room.policy_room_cap_per_day > 0
+                    ? `cap ${formatINR(room.policy_room_cap_per_day)}/day`
+                    : "no fixed cap"}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onOpenPacketModal("tpa")}
+              className="inline-flex h-8 items-center whitespace-nowrap rounded-xl border border-[#EAEAEA] bg-[#F5F5F5] px-3 text-[12.5px] font-medium text-[#141414] transition-colors hover:bg-[#EAEAEA]"
+            >
+              TPA Summary
+            </button>
+          </div>
+
+          <div className="mt-4 flex-1 rounded-[20px] border border-[#EAEAEA] bg-[#F5F5F5]/60 p-2.5">
+            <div className="mb-2.5 flex items-center justify-between px-1">
+              <span className="text-[13px] font-medium text-[#141414]">
+                IRDAI Annexure-I Unbundling
+              </span>
+              <span className="text-[12px] font-medium text-[#525252]">Lists I–IV</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-[14px] border border-[#EAEAEA] bg-white p-2.5">
+                <div className="text-[12.5px] font-medium text-[#525252]">List I · Optional</div>
+                <div className="mt-1.5 text-[14px] font-semibold text-[#141414] tabular-nums">
+                  {formatINR(list1.amount)}
+                </div>
+                <div className="mt-1 text-[11.5px] text-[#525252]">{list1.count} item(s)</div>
+              </div>
+
+              <div className="rounded-[14px] border border-[#EAEAEA] bg-white p-2.5">
+                <div className="text-[12.5px] font-medium text-[#525252]">List II · Room</div>
+                <div className="mt-1.5 text-[14px] font-semibold text-[#141414] tabular-nums">
+                  {formatINR(list2.amount)}
+                </div>
+                <div className="mt-1 text-[11.5px] text-[#525252]">{list2.count} item(s)</div>
+              </div>
+
+              <div className="rounded-[14px] border border-[#EAEAEA] bg-white p-2.5">
+                <div className="text-[12.5px] font-medium text-[#525252]">List III · OT</div>
+                <div className="mt-1.5 text-[14px] font-semibold text-[#141414] tabular-nums">
+                  {formatINR(list3.amount)}
+                </div>
+                <div className="mt-1 text-[11.5px] text-[#525252]">{list3.count} item(s)</div>
+              </div>
+
+              <div className="rounded-[14px] border border-[#EAEAEA] bg-white p-2.5">
+                <div className="text-[12.5px] font-medium text-[#525252]">List IV · Admin</div>
+                <div className="mt-1.5 text-[14px] font-semibold text-[#141414] tabular-nums">
+                  {formatINR(list4.amount)}
+                </div>
+                <div className="mt-1 text-[11.5px] text-[#525252]">{list4.count} item(s)</div>
+              </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => onOpenPacketModal("checklist")}
-            className="shrink-0 rounded-xl bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-800"
-          >
-            Open Doctor Checklist
-          </button>
-        </div>
-      )}
+        </section>
 
-      {/* Extraction Warnings (if fallback or Gemini notice) */}
+        {/* CARD 3: Clinical Justification & Claim Readiness */}
+        <section className="card-surface flex flex-col p-[18px] md:col-span-2 xl:col-span-1">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[14px] font-medium text-[#525252]">
+                Clinical Justification
+              </div>
+              <div className="mt-1.5 text-[28px] font-medium leading-none tracking-[-0.02em] text-[#141414] tabular-nums">
+                {report.doctor_checklist.length === 0
+                  ? "All Verified"
+                  : `${report.doctor_checklist.length} Note Needed`}
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[12.5px] text-[#525252]">
+                {report.doctor_checklist.length === 0 ? (
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-green-700">
+                    <span className="size-2 rounded-full bg-green-500" />
+                    Ready for TPA
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-[#C23B12] tabular-nums">
+                    <span className="size-2 rounded-full bg-[#E0461A]" />
+                    {formatINR(
+                      report.doctor_checklist.reduce((s, d) => s + d.amount, 0)
+                    )}{" "}
+                    protected
+                  </span>
+                )}
+                <span className="text-[#B0B0B0]">·</span>
+                <span>pre-discharge addendum</span>
+              </div>
+            </div>
+
+            {report.doctor_checklist.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onOpenPacketModal("checklist")}
+                className="inline-flex h-8 items-center whitespace-nowrap rounded-xl bg-gradient-to-b from-[#2A2A2A] to-[#141414] px-3 text-[12.5px] font-medium text-white shadow-sm transition-all hover:from-[#363636] hover:to-[#141414]"
+              >
+                Add Note
+              </button>
+            )}
+          </div>
+
+          <div className="mt-4 flex-1 rounded-[20px] border border-[#EAEAEA] bg-[#F5F5F5]/60 p-2.5">
+            <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
+              <span className="whitespace-nowrap text-[13px] font-medium text-[#141414]">
+                Discharge Summary Gaps
+              </span>
+              <span className="whitespace-nowrap text-[12px] font-medium text-[#525252]">
+                {report.doctor_checklist.length} flagged
+              </span>
+            </div>
+
+            {report.doctor_checklist.length === 0 ? (
+              <div className="rounded-[14px] border border-[#EAEAEA] bg-white p-3 text-[13px]">
+                <div className="font-medium text-[#141414]">No clinical gaps flagged</div>
+                <div className="mt-1 text-[12px] text-green-600">
+                  All diagnostics &amp; reserve antibiotics are documented
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {report.doctor_checklist.slice(0, 2).map((entry) => (
+                  <div
+                    key={entry.item_id}
+                    onClick={() => onOpenPacketModal("checklist")}
+                    className="cursor-pointer rounded-[14px] border border-[#EAEAEA] bg-white p-3 transition-colors hover:border-[#141414]/30"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[13px] font-medium text-[#141414]">
+                        {entry.item_name}
+                      </span>
+                      <span className="shrink-0 whitespace-nowrap text-[13px] font-semibold text-[#141414] tabular-nums">
+                        {formatINR(entry.amount)}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 text-[12px] text-[#525252]">
+                      Missing clinical indication in Discharge Summary
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+
       {report.extraction_warnings.length > 0 && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3 text-xs text-slate-700">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+        <div className="flex items-start gap-2.5 rounded-[20px] border border-[#EAEAEA] bg-white px-4 py-3 text-[12.5px] text-[#525252] shadow-soft">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#525252]" />
           <div className="space-y-0.5">
             {report.extraction_warnings.map((w, i) => (
               <p key={i}>{w}</p>

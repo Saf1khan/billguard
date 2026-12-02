@@ -1,12 +1,32 @@
 "use client";
 
-import React, { useState } from "react";
-import { ShieldCheck, FileCheck2, Calculator, Stethoscope } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Bell,
+  Camera,
+  Check,
+  ChevronDown,
+  Menu,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Stethoscope,
+  X,
+} from "lucide-react";
 import UploadZone from "@/components/UploadZone";
 import AuditSummary from "@/components/AuditSummary";
 import LineItemTable from "@/components/LineItemTable";
 import ActionPacketModal from "@/components/ActionPacketModal";
-import type { AuditReport } from "@/types/audit";
+import { POLICY_PRESETS } from "@/data/sample-case";
+import type { AuditFlagStatus, AuditReport } from "@/types/audit";
+
+type NavSection = "overview" | "upload" | "packet";
+export type LedgerFilterTab = "ALL" | "AT_RISK" | AuditFlagStatus;
+
+function formatINR(value: number): string {
+  return `₹${Math.round(value).toLocaleString("en-IN")}`;
+}
 
 export default function HomePage() {
   const [report, setReport] = useState<AuditReport | null>(null);
@@ -14,6 +34,39 @@ export default function HomePage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<"letter" | "checklist" | "tpa">("letter");
+  const [showUploadPanel, setShowUploadPanel] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [ledgerFilter, setLedgerFilter] = useState<LedgerFilterTab>("ALL");
+
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const navRightRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    void handleRunSample("preset-5l-1pct", "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (navRightRef.current && !navRightRef.current.contains(e.target as Node)) {
+        setAlertsOpen(false);
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setAlertsOpen(false);
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, []);
 
   const handleRunSample = async (policyId: string, customRoomCap: string) => {
     setIsAuditing(true);
@@ -33,6 +86,7 @@ export default function HomePage() {
         throw new Error(data.error || "Failed to run sample audit");
       }
       setReport(data as AuditReport);
+      setShowUploadPanel(false);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to run sample audit");
     } finally {
@@ -74,6 +128,7 @@ export default function HomePage() {
         throw new Error(data.error || "Audit failed");
       }
       setReport(data as AuditReport);
+      setShowUploadPanel(false);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Audit failed");
     } finally {
@@ -82,59 +137,388 @@ export default function HomePage() {
   };
 
   const openModal = (tab: "letter" | "checklist" | "tpa" = "letter") => {
+    setAlertsOpen(false);
+    setProfileMenuOpen(false);
     setModalTab(tab);
     setModalOpen(true);
   };
 
+  const activeNav: NavSection = modalOpen
+    ? "packet"
+    : showUploadPanel
+      ? "upload"
+      : "overview";
+
+  const handleFilterFromCard = (filter: LedgerFilterTab) => {
+    setLedgerFilter(filter);
+    const el = document.getElementById("itemized-audit-ledger");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const scrollToLedgerSearch = () => {
+    setAlertsOpen(false);
+    setProfileMenuOpen(false);
+    setShowUploadPanel(false);
+    setTimeout(() => {
+      const el = document.getElementById("ledger-search-input");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus();
+      }
+    }, 60);
+  };
+
+  const patientInitials = report
+    ? report.patient_name
+        .split(/\s+/)
+        .filter((w) => /^[A-Za-z]/.test(w))
+        .slice(0, 2)
+        .map((w) => w[0].toUpperCase())
+        .join("") || "BG"
+    : "BG";
+
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
-              <ShieldCheck className="h-6 w-6" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-900">
-                BillGuard
-              </h1>
-              <p className="text-xs text-slate-500">
-                Pre-Discharge Hospital Bill & IRDAI Annexure-I Audit Engine
-              </p>
-            </div>
-          </div>
+    <div className="mx-auto max-w-7xl p-6">
+      {/* Main Floating Pill Navbar */}
+      <nav className="relative z-30 mb-4 flex items-center justify-between gap-3 xl:mb-5">
+        {/* Left Side: Mobile Toggle & Brand Pill */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="flex size-12 items-center justify-center rounded-full bg-white text-[#141414] shadow-soft transition-colors hover:bg-[#F5F5F5] lg:hidden"
+            aria-label="Toggle navigation menu"
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
 
-          <div className="hidden items-center gap-5 text-xs font-medium text-slate-600 md:flex">
-            <span className="inline-flex items-center gap-1.5">
-              <FileCheck2 className="h-4 w-4 text-rose-600" />
-              IRDAI Lists I–IV Unbundling
+          <button
+            type="button"
+            onClick={() => {
+              setShowUploadPanel(false);
+              setModalOpen(false);
+              setAlertsOpen(false);
+              setProfileMenuOpen(false);
+            }}
+            className="flex h-[52px] items-center rounded-full bg-white pl-2 pr-4 shadow-soft transition-colors hover:bg-[#F5F5F5]/80"
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <span className="flex size-[34px] items-center justify-center rounded-full bg-gradient-to-br from-[#FF7B45] to-[#E0461A] text-white">
+                <ShieldCheck className="h-4 w-4" />
+              </span>
+              <span className="text-[15px] font-semibold text-[#141414]">BillGuard</span>
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Calculator className="h-4 w-4 text-amber-600" />
-              Room-Cap Proportionate Math
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Stethoscope className="h-4 w-4 text-sky-600" />
-              Clinical Justification Check
-            </span>
-          </div>
+          </button>
         </div>
-      </header>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        <UploadZone
-          isAuditing={isAuditing}
-          onRunSample={handleRunSample}
-          onRunUploadAudit={handleRunUploadAudit}
-          errorMessage={errorMessage}
-        />
+        {/* Center: Desktop Pill Navigation */}
+        <div className="hidden items-center gap-1 rounded-full bg-white p-1.5 shadow-soft lg:flex">
+          <button
+            type="button"
+            onClick={() => setShowUploadPanel(false)}
+            className={`relative rounded-full px-4 py-2 text-[14px] font-medium transition-colors ${
+              activeNav === "overview"
+                ? "bg-[#141414] text-white"
+                : "text-[#707070] hover:text-[#141414]"
+            }`}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowUploadPanel((v) => !v)}
+            className={`relative rounded-full px-4 py-2 text-[14px] font-medium transition-colors ${
+              activeNav === "upload"
+                ? "bg-[#141414] text-white"
+                : "text-[#707070] hover:text-[#141414]"
+            }`}
+          >
+            Upload &amp; Camera
+          </button>
+          <button
+            type="button"
+            disabled={!report}
+            onClick={() => openModal("letter")}
+            className={`relative rounded-full px-4 py-2 text-[14px] font-medium transition-colors disabled:opacity-40 ${
+              activeNav === "packet"
+                ? "bg-[#141414] text-white"
+                : "text-[#707070] hover:text-[#141414]"
+            }`}
+          >
+            Defense Packet
+          </button>
+        </div>
+
+        {/* Right Side: Search, Alerts Popover & Policy/Profile Dropdown */}
+        <div ref={navRightRef} className="relative flex items-center gap-3">
+          <div className="flex h-[52px] items-center gap-1 rounded-full bg-white px-2 shadow-soft">
+            <button
+              type="button"
+              disabled={!report}
+              onClick={scrollToLedgerSearch}
+              className="flex size-9 items-center justify-center rounded-full text-[#141414] transition-colors hover:bg-[#F5F5F5] disabled:opacity-40"
+              aria-label="Search audit ledger"
+              title="Search itemized ledger"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={!report}
+              onClick={() => {
+                setProfileMenuOpen(false);
+                setAlertsOpen((v) => !v);
+              }}
+              className="relative flex size-9 items-center justify-center rounded-full text-[#141414] transition-colors hover:bg-[#F5F5F5] disabled:opacity-40"
+              aria-label="View audit alerts"
+              title="Audit Alerts"
+            >
+              <Bell className="h-4 w-4" />
+              {report && report.totals.flagged_count > 0 && (
+                <span className="absolute right-2 top-2 size-2 rounded-full bg-orange-500 ring-2 ring-white" />
+              )}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAlertsOpen(false);
+              setProfileMenuOpen((v) => !v);
+            }}
+            className="flex h-[52px] items-center gap-2.5 rounded-full border border-transparent bg-white py-1.5 pl-1.5 pr-3.5 shadow-soft transition-colors hover:border-[#EAEAEA]"
+            aria-expanded={profileMenuOpen}
+            title="Switch policy or upload bill"
+          >
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F7A072] to-[#F05A28] text-[13px] font-semibold text-white">
+              {patientInitials}
+            </span>
+            <span className="hidden text-left xl:block">
+              <span className="block max-w-[140px] truncate text-[13.5px] font-medium text-[#141414]">
+                {report ? report.patient_name.split("(")[0].trim() : "Caregiver Desk"}
+              </span>
+              <span className="block max-w-[140px] truncate text-[11.5px] text-[#707070]">
+                {report ? report.policy.insurer.split("/")[0].trim() : "Pre-Discharge Audit"}
+              </span>
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 text-[#707070] transition-transform ${
+                profileMenuOpen ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+
+          {/* Alerts Popover */}
+          {alertsOpen && report && (
+            <div className="absolute right-0 top-[60px] z-40 w-80 rounded-[20px] border border-[#EAEAEA] bg-white p-3 shadow-[0_16px_40px_-8px_rgba(20,20,20,0.18)]">
+              <div className="mb-2 flex items-center justify-between px-1">
+                <span className="text-[13px] font-semibold text-[#141414]">
+                  Active Audit Alerts
+                </span>
+                <span className="text-[12px] text-[#525252]">
+                  {report.totals.flagged_count} flagged
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {report.totals.contestable_overcharges > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAlertsOpen(false);
+                      handleFilterFromCard("HOSPITAL_OVERCHARGE");
+                    }}
+                    className="flex w-full items-start gap-2.5 rounded-[14px] p-2.5 text-left transition-colors hover:bg-[#F5F5F5]"
+                  >
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <div>
+                      <p className="text-[13px] font-medium text-[#141414]">
+                        {formatINR(report.totals.contestable_overcharges)} IRDAI Overcharges
+                      </p>
+                      <p className="text-[12px] text-[#525252]">
+                        View unbundled items in ledger
+                      </p>
+                    </div>
+                  </button>
+                )}
+
+                {report.room_rent_analysis.cap_breached && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAlertsOpen(false);
+                      handleFilterFromCard("ROOM_CAP_RISK");
+                    }}
+                    className="flex w-full items-start gap-2.5 rounded-[14px] p-2.5 text-left transition-colors hover:bg-[#F5F5F5]"
+                  >
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <div>
+                      <p className="text-[13px] font-medium text-[#141414]">
+                        Room Cap Breached ({report.room_rent_analysis.proportionate_deduction_pct}%)
+                      </p>
+                      <p className="text-[12px] text-[#525252]">
+                        {formatINR(report.room_rent_analysis.proportionate_deduction_amount)} proportionate risk
+                      </p>
+                    </div>
+                  </button>
+                )}
+
+                {report.doctor_checklist.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => openModal("checklist")}
+                    className="flex w-full items-start gap-2.5 rounded-[14px] p-2.5 text-left transition-colors hover:bg-[#F5F5F5]"
+                  >
+                    <Stethoscope className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
+                    <div>
+                      <p className="text-[13px] font-medium text-[#141414]">
+                        {report.doctor_checklist.length} Missing Clinical Note
+                      </p>
+                      <p className="text-[12px] text-[#525252]">
+                        Open Doctor Discharge Checklist
+                      </p>
+                    </div>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Profile & Quick Policy Switcher Dropdown */}
+          {profileMenuOpen && (
+            <div className="absolute right-0 top-[60px] z-40 w-72 rounded-[20px] border border-[#EAEAEA] bg-white p-2.5 shadow-[0_16px_40px_-8px_rgba(20,20,20,0.18)]">
+              <div className="mb-2 px-2 pt-1">
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-[#707070]">
+                  Switch Policy Preset
+                </p>
+              </div>
+              <div className="space-y-1">
+                {POLICY_PRESETS.map((preset) => {
+                  const isCurrent = report?.policy.id === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        void handleRunSample(preset.id, "");
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-[12px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[#141414] transition-colors hover:bg-[#F5F5F5]"
+                    >
+                      <span className="truncate">{preset.name}</span>
+                      {isCurrent && <Check className="h-3.5 w-3.5 shrink-0 text-green-600" />}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-2 border-t border-[#EAEAEA] pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setShowUploadPanel(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[12px] bg-[#141414] px-3 py-2 text-[13px] font-medium text-white transition-colors hover:bg-black/90"
+                >
+                  <Camera className="h-4 w-4" />
+                  Upload or Scan New Bill
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </nav>
+
+      {/* Mobile Dropdown Pill Nav */}
+      {mobileMenuOpen && (
+        <div className="mb-4 flex flex-wrap gap-2 rounded-[20px] border border-[#EAEAEA] bg-white p-2 shadow-soft lg:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              setShowUploadPanel(false);
+              setMobileMenuOpen(false);
+            }}
+            className={`rounded-full px-4 py-2 text-[13.5px] font-medium ${
+              activeNav === "overview" ? "bg-[#141414] text-white" : "text-[#707070]"
+            }`}
+          >
+            Overview
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowUploadPanel(true);
+              setMobileMenuOpen(false);
+            }}
+            className={`rounded-full px-4 py-2 text-[13.5px] font-medium ${
+              activeNav === "upload" ? "bg-[#141414] text-white" : "text-[#707070]"
+            }`}
+          >
+            Upload &amp; Camera
+          </button>
+          <button
+            type="button"
+            disabled={!report}
+            onClick={() => {
+              openModal("letter");
+              setMobileMenuOpen(false);
+            }}
+            className="rounded-full px-4 py-2 text-[13.5px] font-medium text-[#707070] disabled:opacity-40"
+          >
+            Defense Packet
+          </button>
+        </div>
+      )}
+
+      {/* Header Section */}
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-4 xl:mb-6">
+        <div>
+          <h1 className="text-[28px] font-medium leading-[1.1] tracking-[-0.02em] text-[#141414] sm:text-[34px]">
+            {report ? "Pre-Discharge Audit" : "Hospital Bill Defense"}
+          </h1>
+          <p className="mt-1.5 text-[14.5px] font-normal text-[#525252]">
+            {report
+              ? `${report.hospital_name} · ${report.patient_name}`
+              : "Itemized IRDAI Annexure-I verification & room-cap defense."}
+          </p>
+        </div>
 
         {report && (
-          <div className="space-y-6">
-            <AuditSummary report={report} onOpenPacketModal={openModal} />
-            <LineItemTable items={report.line_items} />
+          <div className="flex flex-wrap items-center gap-3 text-[13px] text-[#525252]">
+            <span className="font-medium text-[#141414]">
+              {report.stay_days} Days · {report.policy.name.split("(")[0].trim()}
+            </span>
+            <span className="text-[#B0B0B0]">/</span>
+            <span className="font-mono text-[12.5px] text-[#525252]">
+              {report.modelUsed}
+            </span>
+          </div>
+        )}
+      </header>
+
+      <main className="space-y-4">
+        {showUploadPanel && (
+          <UploadZone
+            isAuditing={isAuditing}
+            onRunSample={handleRunSample}
+            onRunUploadAudit={handleRunUploadAudit}
+            errorMessage={errorMessage}
+          />
+        )}
+
+        {report && (
+          <div className="space-y-4">
+            <AuditSummary
+              report={report}
+              onOpenPacketModal={openModal}
+              onFilterLedger={handleFilterFromCard}
+            />
+            <LineItemTable
+              items={report.line_items}
+              activeTab={ledgerFilter}
+              onTabChange={setLedgerFilter}
+            />
           </div>
         )}
       </main>

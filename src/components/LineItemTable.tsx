@@ -3,20 +3,18 @@
 import React, { useMemo, useState } from "react";
 import {
   Search,
-  CheckCircle2,
-  ShieldAlert,
-  Stethoscope,
-  AlertTriangle,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
 import type { AuditedLineItem, AuditFlagStatus } from "@/types/audit";
 
+export type FilterTab = "ALL" | "AT_RISK" | AuditFlagStatus;
+
 interface LineItemTableProps {
   items: AuditedLineItem[];
+  activeTab?: FilterTab;
+  onTabChange?: (tab: FilterTab) => void;
 }
-
-type FilterTab = "ALL" | AuditFlagStatus;
 
 function formatINR(value: number): string {
   return `₹${Math.round(value).toLocaleString("en-IN")}`;
@@ -35,42 +33,69 @@ const CATEGORY_LABELS: Record<string, string> = {
   OTHER: "Other",
 };
 
-function StatusBadge({ status, label }: { status: AuditFlagStatus; label: string }) {
-  switch (status) {
+function getShortVerdictLabel(item: AuditedLineItem): string {
+  if (item.status === "HOSPITAL_OVERCHARGE") {
+    return item.matched_irdai_list
+      ? `IRDAI ${item.matched_irdai_list.replace("_", " ")}`
+      : "Overcharge";
+  }
+  if (item.status === "MISSING_DOCTOR_NOTE") {
+    return "Missing Note";
+  }
+  if (item.status === "ROOM_CAP_RISK") {
+    const pctMatch = item.verdict_label.match(/([\d.]+)%/);
+    return pctMatch ? `Prop. Risk ${pctMatch[1]}%` : "Room Cap Risk";
+  }
+  return "Verified";
+}
+
+function StatusBadge({ item }: { item: AuditedLineItem }) {
+  const shortLabel = getShortVerdictLabel(item);
+
+  switch (item.status) {
     case "HOSPITAL_OVERCHARGE":
       return (
-        <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700">
-          <ShieldAlert className="h-3 w-3" />
-          {label}
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] font-medium text-rose-700">
+          <span className="size-2 shrink-0 rounded-full bg-rose-500" />
+          {shortLabel}
         </span>
       );
     case "MISSING_DOCTOR_NOTE":
       return (
-        <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-          <Stethoscope className="h-3 w-3" />
-          {label}
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] font-medium text-sky-800">
+          <span className="size-2 shrink-0 rounded-full bg-sky-500" />
+          {shortLabel}
         </span>
       );
     case "ROOM_CAP_RISK":
       return (
-        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-          <AlertTriangle className="h-3 w-3" />
-          {label}
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] font-medium text-amber-800">
+          <span className="size-2 shrink-0 rounded-full bg-amber-500" />
+          {shortLabel}
         </span>
       );
     case "APPROVED":
     default:
       return (
-        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-          <CheckCircle2 className="h-3 w-3" />
-          {label}
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] font-medium text-green-700">
+          <span className="size-2 shrink-0 rounded-full bg-green-500" />
+          {shortLabel}
         </span>
       );
   }
 }
 
-export default function LineItemTable({ items }: LineItemTableProps) {
-  const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
+export default function LineItemTable({
+  items,
+  activeTab: controlledTab,
+  onTabChange,
+}: LineItemTableProps) {
+  const [internalTab, setInternalTab] = useState<FilterTab>("ALL");
+  const activeTab = controlledTab ?? internalTab;
+  const setActiveTab = (tab: FilterTab) => {
+    setInternalTab(tab);
+    onTabChange?.(tab);
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -80,6 +105,9 @@ export default function LineItemTable({ items }: LineItemTableProps) {
       HOSPITAL_OVERCHARGE: items.filter((i) => i.status === "HOSPITAL_OVERCHARGE").length,
       MISSING_DOCTOR_NOTE: items.filter((i) => i.status === "MISSING_DOCTOR_NOTE").length,
       ROOM_CAP_RISK: items.filter((i) => i.status === "ROOM_CAP_RISK").length,
+      AT_RISK: items.filter(
+        (i) => i.status === "ROOM_CAP_RISK" || i.status === "MISSING_DOCTOR_NOTE"
+      ).length,
       APPROVED: items.filter((i) => i.status === "APPROVED").length,
     };
   }, [items]);
@@ -87,7 +115,13 @@ export default function LineItemTable({ items }: LineItemTableProps) {
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
-      if (activeTab !== "ALL" && item.status !== activeTab) return false;
+      if (activeTab === "AT_RISK") {
+        if (item.status !== "ROOM_CAP_RISK" && item.status !== "MISSING_DOCTOR_NOTE") {
+          return false;
+        }
+      } else if (activeTab !== "ALL" && item.status !== activeTab) {
+        return false;
+      }
       if (!q) return true;
       return (
         item.item_name.toLowerCase().includes(q) ||
@@ -99,17 +133,40 @@ export default function LineItemTable({ items }: LineItemTableProps) {
 
   const tabs: Array<{ id: FilterTab; label: string; count: number }> = [
     { id: "ALL", label: "All Items", count: counts.ALL },
-    { id: "HOSPITAL_OVERCHARGE", label: "Hospital Overcharge", count: counts.HOSPITAL_OVERCHARGE },
-    { id: "MISSING_DOCTOR_NOTE", label: "Missing Doctor Note", count: counts.MISSING_DOCTOR_NOTE },
+    { id: "HOSPITAL_OVERCHARGE", label: "Overcharge", count: counts.HOSPITAL_OVERCHARGE },
+    { id: "AT_RISK", label: "At Risk", count: counts.AT_RISK },
+    { id: "MISSING_DOCTOR_NOTE", label: "Missing Note", count: counts.MISSING_DOCTOR_NOTE },
     { id: "ROOM_CAP_RISK", label: "Room Cap Risk", count: counts.ROOM_CAP_RISK },
     { id: "APPROVED", label: "Approved", count: counts.APPROVED },
   ];
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      {/* Header & Filters */}
-      <div className="flex flex-col justify-between gap-4 border-b border-slate-200 p-5 lg:flex-row lg:items-center">
-        <div className="flex flex-wrap gap-2">
+    <section
+      id="itemized-audit-ledger"
+      className="card-surface scroll-mt-6 p-[18px]"
+    >
+      {/* Header & Search */}
+      <div className="mb-4 flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+        <h2 className="text-[18px] font-medium tracking-[-0.02em] text-[#141414]">
+          Itemized Audit Ledger
+        </h2>
+
+        <div className="relative w-full lg:w-72">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#525252]" />
+          <input
+            id="ledger-search-input"
+            type="text"
+            placeholder="Search items or IRDAI rules..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full rounded-[14px] border border-[#EAEAEA] bg-[#F5F5F5]/60 py-2 pl-9 pr-3 text-[13px] text-[#141414] placeholder:text-[#707070] focus:border-[#141414] focus:bg-white focus:outline-none"
+          />
+        </div>
+      </div>
+
+      {/* Segmented Filter Control */}
+      <div className="mb-4 overflow-x-auto">
+        <div className="inline-flex items-center gap-1 rounded-[14px] border border-[#EAEAEA] bg-[#F5F5F5] p-1">
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -117,16 +174,16 @@ export default function LineItemTable({ items }: LineItemTableProps) {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-[13px] font-medium transition-all ${
                   isActive
-                    ? "bg-slate-900 text-white shadow-sm"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    ? "bg-white text-[#141414] shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                    : "text-[#525252] hover:text-[#141414]"
                 }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-                    isActive ? "bg-white/20 text-white" : "bg-white text-slate-600"
+                  className={`text-[11.5px] tabular-nums ${
+                    isActive ? "font-semibold text-[#141414]" : "text-[#707070]"
                   }`}
                 >
                   {tab.count}
@@ -135,36 +192,25 @@ export default function LineItemTable({ items }: LineItemTableProps) {
             );
           })}
         </div>
-
-        <div className="relative w-full lg:w-64">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Filter items or IRDAI citations..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-          />
-        </div>
       </div>
 
-      {/* Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm">
+      {/* Table Wrapper */}
+      <div className="overflow-x-auto rounded-[20px] border border-[#EAEAEA] bg-[#F5F5F5]/50 p-1.5">
+        <table className="w-full border-collapse text-left text-[13.5px]">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              <th className="px-5 py-3">Line Item & Category</th>
-              <th className="px-4 py-3 text-right">Qty × Rate</th>
-              <th className="px-4 py-3 text-right">Billed</th>
-              <th className="px-4 py-3">Audit Verdict</th>
-              <th className="px-4 py-3">IRDAI / Policy Citation</th>
-              <th className="px-5 py-3 text-right">Flagged Impact</th>
+            <tr className="text-[12px] font-medium text-[#525252]">
+              <th className="px-4 py-2.5">Line Item</th>
+              <th className="whitespace-nowrap px-3 py-2.5 text-right">Qty × Rate</th>
+              <th className="whitespace-nowrap px-3 py-2.5 text-right">Billed</th>
+              <th className="whitespace-nowrap px-3 py-2.5">Verdict</th>
+              <th className="px-3 py-2.5">Rule / Policy Citation</th>
+              <th className="whitespace-nowrap px-4 py-2.5 text-right">Impact</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[#EAEAEA] bg-white">
             {filteredItems.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-5 py-10 text-center text-xs text-slate-500">
+                <td colSpan={6} className="px-4 py-10 text-center text-[13px] text-[#525252]">
                   No line items match the selected filter.
                 </td>
               </tr>
@@ -177,19 +223,11 @@ export default function LineItemTable({ items }: LineItemTableProps) {
                   <React.Fragment key={item.id}>
                     <tr
                       onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                      className={`cursor-pointer transition hover:bg-slate-50/90 ${
-                        item.status === "HOSPITAL_OVERCHARGE"
-                          ? "bg-rose-50/20"
-                          : item.status === "MISSING_DOCTOR_NOTE"
-                            ? "bg-sky-50/20"
-                            : item.status === "ROOM_CAP_RISK"
-                              ? "bg-amber-50/20"
-                              : ""
-                      }`}
+                      className="cursor-pointer transition-colors hover:bg-[#F5F5F5]/60"
                     >
-                      <td className="px-5 py-3.5 align-top">
+                      <td className="px-4 py-3 align-middle">
                         <div className="flex items-start gap-2">
-                          <span className="mt-0.5 text-slate-400">
+                          <span className="mt-0.5 text-[#525252]">
                             {isExpanded ? (
                               <ChevronUp className="h-4 w-4" />
                             ) : (
@@ -197,66 +235,66 @@ export default function LineItemTable({ items }: LineItemTableProps) {
                             )}
                           </span>
                           <div>
-                            <p className="font-semibold text-slate-900">{item.item_name}</p>
-                            <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+                            <p className="font-medium text-[#141414]">{item.item_name}</p>
+                            <p className="mt-0.5 text-[12px] text-[#525252]">
                               {CATEGORY_LABELS[item.category] ?? item.category}
-                              {item.date ? ` • ${item.date}` : ""}
+                              {item.date ? ` · ${item.date}` : ""}
                             </p>
                           </div>
                         </div>
                       </td>
 
-                      <td className="px-4 py-3.5 text-right align-top text-xs text-slate-600 tabular-nums">
+                      <td className="whitespace-nowrap px-3 py-3 text-right align-middle text-[12.5px] text-[#525252] tabular-nums">
                         {item.quantity} × {formatINR(item.unit_price)}
                       </td>
 
-                      <td className="px-4 py-3.5 text-right align-top font-semibold text-slate-900 tabular-nums">
+                      <td className="whitespace-nowrap px-3 py-3 text-right align-middle font-semibold text-[#141414] tabular-nums">
                         {formatINR(item.total_amount)}
                       </td>
 
-                      <td className="px-4 py-3.5 align-top">
-                        <StatusBadge status={item.status} label={item.verdict_label} />
+                      <td className="whitespace-nowrap px-3 py-3 align-middle">
+                        <StatusBadge item={item} />
                       </td>
 
-                      <td className="max-w-xs px-4 py-3.5 align-top text-xs text-slate-600">
-                        <p className="line-clamp-2 font-medium text-slate-700">{item.citation}</p>
+                      <td className="max-w-xs px-3 py-3 align-middle text-[12.5px] text-[#404040]">
+                        <p className="line-clamp-2">{item.citation}</p>
                       </td>
 
-                      <td className="px-5 py-3.5 text-right align-top tabular-nums">
+                      <td className="whitespace-nowrap px-4 py-3 text-right align-middle tabular-nums">
                         {item.contestable_amount > 0 ? (
-                          <span className="font-bold text-rose-700">
+                          <span className="font-semibold text-rose-600">
                             -{formatINR(item.contestable_amount)}
                           </span>
                         ) : item.at_risk_deduction > 0 ? (
-                          <span className="font-bold text-amber-700">
+                          <span className="font-semibold text-amber-600">
                             -{formatINR(item.at_risk_deduction)}
                           </span>
                         ) : (
-                          <span className="text-xs font-medium text-emerald-700">
-                            Payable ({formatINR(item.verified_payable)})
+                          <span className="text-[12.5px] font-medium text-green-600">
+                            {formatINR(item.verified_payable)}
                           </span>
                         )}
                       </td>
                     </tr>
 
                     {isExpanded && (
-                      <tr className="bg-slate-50/80">
-                        <td colSpan={6} className="px-5 py-3.5">
-                          <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-xs">
+                      <tr className="bg-[#F5F5F5]/60">
+                        <td colSpan={6} className="px-4 py-3">
+                          <div className="space-y-2 rounded-[14px] border border-[#EAEAEA] bg-white p-3.5 text-[13px]">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-semibold text-slate-900">
-                                Audit Rule Explanation ({item.citation})
+                              <span className="font-medium text-[#141414]">
+                                {item.citation}
                               </span>
-                              <span className="font-mono text-[11px] text-slate-500">
-                                Verified Payable: {formatINR(item.verified_payable)} | Flagged:{" "}
+                              <span className="font-mono text-[12px] text-[#525252]">
+                                Payable: {formatINR(item.verified_payable)} · Flagged:{" "}
                                 {formatINR(flaggedValue)}
                               </span>
                             </div>
-                            <p className="text-slate-700">{item.explanation}</p>
+                            <p className="text-[#404040]">{item.explanation}</p>
                             {item.doctor_note_suggestion && (
-                              <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sky-950">
-                                <p className="font-semibold">
-                                  Suggested Discharge Summary Addendum:
+                              <div className="rounded-[14px] border border-sky-200 bg-sky-50/70 p-3 text-sky-950">
+                                <p className="font-medium">
+                                  Suggested Discharge Summary Note:
                                 </p>
                                 <p className="mt-1 italic">&ldquo;{item.doctor_note_suggestion}&rdquo;</p>
                               </div>

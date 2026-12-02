@@ -235,7 +235,7 @@ export function parseBillTextLocally(
         const trailingNumMatch = line.match(/^(.+?)\s{2,}([\d,]+(?:\.\d{1,2})?)\s*$/);
         const match = simpleMatch || trailingNumMatch;
         if (match) {
-          itemName = match[1].replace(/^\d+[\).\s-]+/, "").trim();
+          itemName = match[1].replace(/^\d+[\).\s-]+/, "").replace(/[\s=:\-]+$/, "").trim();
           totalAmount = Number(match[2].replace(/,/g, "")) || 0;
           const daysMatch = itemName.match(/(\d+)\s*(?:days?|nights?)/i);
           qty = daysMatch ? Number(daysMatch[1]) || 1 : 1;
@@ -296,7 +296,14 @@ export async function extractBillWithGemini(params: {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   const primaryModel = process.env.GEMINI_MODEL || "gemini-flash-latest";
   const modelChain = Array.from(
-    new Set([primaryModel, "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"])
+    new Set([
+      primaryModel,
+      "gemini-flash-latest",
+      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-2.5-flash",
+      "gemini-2.0-flash",
+    ])
   );
 
   // Collect inline text from text-based uploaded documents as well
