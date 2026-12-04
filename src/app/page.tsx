@@ -68,7 +68,11 @@ export default function HomePage() {
     };
   }, []);
 
-  const handleRunSample = async (policyId: string, customRoomCap: string) => {
+  const handleRunSample = async (
+    policyId: string,
+    customRoomCap: string,
+    consumablesRider = false
+  ) => {
     setIsAuditing(true);
     setErrorMessage(null);
     try {
@@ -79,6 +83,7 @@ export default function HomePage() {
           mode: "sample",
           policyId,
           customRoomCap: customRoomCap === "" ? null : Number(customRoomCap),
+          consumablesRider,
         }),
       });
       const data = await res.json();
@@ -98,6 +103,7 @@ export default function HomePage() {
     files: File[];
     policyId: string;
     customRoomCap: string;
+    consumablesRider: boolean;
     pastedBillText: string;
     pastedDischargeText: string;
     contextNote: string;
@@ -108,6 +114,7 @@ export default function HomePage() {
       const formData = new FormData();
       formData.append("mode", "upload");
       formData.append("policyId", payload.policyId);
+      formData.append("consumablesRider", String(payload.consumablesRider));
       if (payload.customRoomCap !== "") {
         formData.append("customRoomCap", payload.customRoomCap);
       }
@@ -484,17 +491,27 @@ export default function HomePage() {
           </p>
         </div>
 
-        {report && (
-          <div className="flex flex-wrap items-center gap-3 text-[13px] text-[#525252]">
-            <span className="font-medium text-[#141414]">
-              {report.stay_days} Days · {report.policy.name.split("(")[0].trim()}
-            </span>
-            <span className="text-[#B0B0B0]">/</span>
-            <span className="font-mono text-[12.5px] text-[#525252]">
-              {report.modelUsed}
-            </span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {report && (
+            <div className="hidden items-center gap-2 text-[13px] text-[#525252] sm:flex">
+              <span className="font-medium text-[#141414]">
+                {report.stay_days} Days · {report.policy.name.split("(")[0].trim()}
+              </span>
+              <span className="text-[#B0B0B0]">/</span>
+              <span className="font-mono text-[12.5px] text-[#525252]">
+                {report.modelUsed}
+              </span>
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={isAuditing}
+            onClick={() => void handleRunSample("preset-5l-1pct", "", false)}
+            className="inline-flex h-10 items-center gap-2 rounded-2xl bg-gradient-to-b from-[#2A2A2A] to-[#141414] px-4 text-[13.5px] font-medium text-white shadow-[0_2px_8px_rgba(20,20,20,0.18)] transition-all hover:-translate-y-[0.5px] hover:from-[#363636] hover:to-[#141414] disabled:opacity-60"
+          >
+            {isAuditing ? "Loading Sample..." : "Load Sample Emergency Case"}
+          </button>
+        </div>
       </header>
 
       <main className="space-y-4">

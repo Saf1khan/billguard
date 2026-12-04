@@ -38,6 +38,7 @@ export interface PolicyConfig {
   icu_cap_per_day: number;
   copay_percent: number;
   proportionate_deduction_applies: boolean;
+  consumablesRider?: boolean;
   clause_ref: string;
   description: string;
 }

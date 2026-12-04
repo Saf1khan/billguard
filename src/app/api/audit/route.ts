@@ -6,15 +6,24 @@ import type { PolicyConfig } from "@/types/audit";
 
 export const runtime = "nodejs";
 
-function resolvePolicy(policyId?: string | null, customCapStr?: string | null): PolicyConfig {
+function resolvePolicy(
+  policyId?: string | null,
+  customCapStr?: string | null,
+  consumablesRider?: boolean
+): PolicyConfig {
   const base =
     POLICY_PRESETS.find((p) => p.id === policyId) ?? POLICY_PRESETS[0];
+
+  let resolved: PolicyConfig = {
+    ...base,
+    consumablesRider: Boolean(consumablesRider),
+  };
 
   if (customCapStr !== undefined && customCapStr !== null && customCapStr !== "") {
     const customCap = Number(customCapStr);
     if (!Number.isNaN(customCap) && customCap >= 0) {
-      return {
-        ...base,
+      resolved = {
+        ...resolved,
         room_rent_cap_per_day: customCap,
         proportionate_deduction_applies: customCap > 0,
         name:
@@ -24,7 +33,7 @@ function resolvePolicy(policyId?: string | null, customCapStr?: string | null): 
       };
     }
   }
-  return base;
+  return resolved;
 }
 
 export async function POST(request: NextRequest) {
@@ -33,20 +42,30 @@ export async function POST(request: NextRequest) {
 
     // Mode 1: JSON body (e.g. Sample Emergency Case or structured text audit)
     if (contentType.includes("application/json")) {
-      const body = (await request.json()) as {
+      let body: {
         mode?: "sample" | "text";
         policyId?: string;
         customRoomCap?: number | null;
+        consumablesRider?: boolean;
         pastedBillText?: string;
         pastedDischargeText?: string;
         contextNote?: string;
       };
+      try {
+        body = await request.json();
+      } catch {
+        return NextResponse.json(
+          { error: "Invalid JSON request body." },
+          { status: 400 }
+        );
+      }
 
       const policy = resolvePolicy(
         body.policyId,
         body.customRoomCap !== undefined && body.customRoomCap !== null
           ? String(body.customRoomCap)
-          : null
+          : null,
+        body.consumablesRider
       );
 
       if (body.mode === "sample") {
@@ -58,6 +77,13 @@ export async function POST(request: NextRequest) {
           contextNote: body.contextNote || SAMPLE_CONTEXT_NOTE,
         });
         return NextResponse.json(report);
+      }
+
+      if (!body.pastedBillText || !body.pastedBillText.trim()) {
+        return NextResponse.json(
+          { error: "Please provide itemized bill text or upload bill files." },
+          { status: 400 }
+        );
       }
 
       const extraction = await extractBillWithGemini({
@@ -91,15 +117,24 @@ export async function POST(request: NextRequest) {
     }
 
     // Mode 2: Multipart FormData (Real multi-file upload + optional text/policy)
-    const formData = await request.formData();
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid multipart form data. Please upload valid files or paste text." },
+        { status: 400 }
+      );
+    }
     const mode = formData.get("mode")?.toString();
     const policyId = formData.get("policyId")?.toString();
     const customCap = formData.get("customRoomCap")?.toString();
+    const consumablesRider = formData.get("consumablesRider")?.toString() === "true";
     const pastedBillText = formData.get("pastedBillText")?.toString() || "";
     const pastedDischargeText = formData.get("pastedDischargeText")?.toString() || "";
     const contextNote = formData.get("contextNote")?.toString() || "";
 
-    const policy = resolvePolicy(policyId, customCap);
+    const policy = resolvePolicy(policyId, customCap, consumablesRider);
 
     if (mode === "sample") {
       const report = runDeterministicAudit({

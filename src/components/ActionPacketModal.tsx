@@ -59,11 +59,11 @@ export default function ActionPacketModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
+      className="print-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[24px] border border-[#EAEAEA] bg-white shadow-[0_24px_60px_-12px_rgba(20,20,20,0.28)]"
+        className="print-modal-shell flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-[24px] border border-[#EAEAEA] bg-white shadow-[0_24px_60px_-12px_rgba(20,20,20,0.28)]"
       >
         {/* Modal Header */}
         <div className="no-print flex items-center justify-between border-b border-[#EAEAEA] px-6 py-4">
@@ -135,7 +135,7 @@ export default function ActionPacketModal({
               {copied ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-green-600" />
-                  Copied
+                  Copied!
                 </>
               ) : (
                 <>

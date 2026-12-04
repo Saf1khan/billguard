@@ -59,14 +59,24 @@
   .print-target * {
     visibility: visible;
   }
+  .print-modal-backdrop,
+  .print-modal-shell {
+    position: static !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+  }
   .print-target {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    background: white;
-    color: black;
-    padding: 24px;
+    position: static !important;
+    width: 100% !important;
+    overflow: visible !important;
+    background: white !important;
+    color: black !important;
+    padding: 0 !important;
     box-shadow: none !important;
     border: none !important;
   }

@@ -14,17 +14,24 @@ import { POLICY_PRESETS } from "@/data/sample-case";
 
 interface UploadZoneProps {
   isAuditing: boolean;
-  onRunSample: (policyId: string, customRoomCap: string) => void;
+  onRunSample: (policyId: string, customRoomCap: string, consumablesRider?: boolean) => void;
   onRunUploadAudit: (payload: {
     files: File[];
     policyId: string;
     customRoomCap: string;
+    consumablesRider: boolean;
     pastedBillText: string;
     pastedDischargeText: string;
     contextNote: string;
   }) => void;
   errorMessage: string | null;
 }
+
+const AUDIT_STEPS = [
+  "Extracting itemized charges & discharge notes",
+  "Running IRDAI Annexure-I Lists I–IV check",
+  "Computing room-cap & clinical necessity risks",
+];
 
 export default function UploadZone({
   isAuditing,
@@ -41,13 +48,26 @@ export default function UploadZone({
   const [isDragging, setIsDragging] = useState(false);
   const [policyId, setPolicyId] = useState<string>(POLICY_PRESETS[0].id);
   const [customRoomCap, setCustomRoomCap] = useState<string>("");
+  const [consumablesRider, setConsumablesRider] = useState<boolean>(false);
   const [pastedBillText, setPastedBillText] = useState("");
   const [pastedDischargeText, setPastedDischargeText] = useState("");
   const [contextNote, setContextNote] = useState("");
   const [showTextInputs, setShowTextInputs] = useState(false);
+  const [auditStepIndex, setAuditStepIndex] = useState(0);
 
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAuditing) {
+      setAuditStepIndex(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setAuditStepIndex((prev) => (prev < AUDIT_STEPS.length - 1 ? prev + 1 : prev));
+    }, 1100);
+    return () => clearInterval(timer);
+  }, [isAuditing]);
 
   const selectedPolicy =
     POLICY_PRESETS.find((p) => p.id === policyId) ?? POLICY_PRESETS[0];
@@ -141,6 +161,7 @@ export default function UploadZone({
       files,
       policyId,
       customRoomCap,
+      consumablesRider,
       pastedBillText,
       pastedDischargeText,
       contextNote,
@@ -165,11 +186,11 @@ export default function UploadZone({
         <button
           type="button"
           disabled={isAuditing}
-          onClick={() => onRunSample(policyId, customRoomCap)}
+          onClick={() => onRunSample(policyId, customRoomCap, consumablesRider)}
           className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2A2A2A] to-[#141414] px-5 text-[14.5px] font-medium text-white shadow-[0_2px_8px_rgba(20,20,20,0.2)] transition-all hover:-translate-y-[0.5px] hover:from-[#363636] hover:to-[#141414] hover:shadow-[0_4px_12px_rgba(20,20,20,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isAuditing && <Loader2 className="h-4 w-4 animate-spin" />}
-          Load Sample Case
+          Load Sample Emergency Case
         </button>
       </div>
 
@@ -329,6 +350,16 @@ export default function UploadZone({
                 className="h-11 w-full rounded-[14px] border border-[#EAEAEA] bg-white px-3 text-[13.5px] text-[#141414] placeholder:text-[#707070] focus:border-[#141414] focus:outline-none"
               />
             </div>
+
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-[14px] border border-[#EAEAEA] bg-white px-3 py-2.5 text-[13px] font-medium text-[#141414]">
+              <input
+                type="checkbox"
+                checked={consumablesRider}
+                onChange={(e) => setConsumablesRider(e.target.checked)}
+                className="h-4 w-4 accent-[#141414]"
+              />
+              <span>Consumables Rider (covers IRDAI List I)</span>
+            </label>
           </div>
         </div>
 
@@ -359,6 +390,15 @@ export default function UploadZone({
                 className="w-full rounded-[14px] border border-[#EAEAEA] bg-white p-3 text-[13px] text-[#141414] focus:border-[#141414] focus:outline-none"
               />
             </div>
+          </div>
+        )}
+
+        {isAuditing && (
+          <div className="flex items-center gap-3 rounded-[14px] border border-[#EAEAEA] bg-[#F5F5F5]/70 px-4 py-3 text-[13px] text-[#141414]">
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#E0461A]" />
+            <span>
+              Step {auditStepIndex + 1} of {AUDIT_STEPS.length}: {AUDIT_STEPS[auditStepIndex]}...
+            </span>
           </div>
         )}
 

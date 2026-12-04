@@ -306,6 +306,24 @@ export function runDeterministicAudit(params: {
     // PASS 1: IRDAI Annexure-I Lookup
     const irdaiRule = findMatchingIrdaiRule(item, presentCategories);
     if (irdaiRule) {
+      // List I (Optional/Non-Payable) becomes payable when Consumables Rider is active;
+      // Lists II, III, IV remain illegal unbundling overcharges regardless of rider.
+      if (policy.consumablesRider && irdaiRule.list === "LIST_I") {
+        auditedItems.push({
+          ...item,
+          status: "APPROVED",
+          verdict_label: "Covered (Consumables Rider)",
+          contestable_amount: 0,
+          at_risk_deduction: 0,
+          verified_payable: item.total_amount,
+          citation: `${irdaiRule.citation} — Waived by Consumables Rider`,
+          explanation: `Normally non-payable under IRDAI List I, but covered under your policy's Consumables Rider.`,
+          matched_rule_id: irdaiRule.id,
+          matched_irdai_list: irdaiRule.list,
+        });
+        continue;
+      }
+
       auditedItems.push({
         ...item,
         status: "HOSPITAL_OVERCHARGE",
