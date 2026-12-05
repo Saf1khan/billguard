@@ -2,7 +2,7 @@
 
 **Pre-Discharge Hospital Bill & IRDAI Annexure-I Audit Engine**
 
-> **Challenge Vertical:** **Societal Benefit** — Healthcare Billing Transparency & Patient Financial Protection
+> **Challenge Vertical:** **[Sample] Societal Benefit** — Healthcare Billing Transparency & Patient Financial Protection
 
 ---
 
@@ -81,6 +81,32 @@ Open `http://localhost:3000` and click **Load Sample Emergency Case** (₹1,42,8
 
 ```bash
 npm test       # Runs Node built-in test runner (node --test) across unit & API integration tests
-npm run lint   # Runs Next.js ESLint checks
+npm run lint   # ESLint
+npm run typecheck   # TypeScript type check
 npm run build  # Verifies TypeScript types & Next.js production bundle
 ```
+
+## 5. Testing
+
+Run `npm test` to execute the Node.js built-in test runner. The tests use no network connection or API key. The 13 tests in three suites cover:
+
+- **Audit engine:** sample bill totals, IRDAI Lists I–IV, Consumables Rider behavior, room-rent cap cases, HRCT clinical necessity, and the financial invariant `total = payable + overcharge + at_risk`.
+- **Extraction:** schema validation, mocked Gemini extraction, and local fallback.
+- **`/api/audit` route:** unsupported method (405), malformed/empty requests (400), files over 4 MB (413), unsupported file types (415), and spoofed file signatures (400).
+
+Measured line coverage: audit engine 97.93%, overall 87.37%.
+
+## 6. Security
+
+- Uploads are limited to 4 MB per file and checked against a MIME allow-list; binary PDF/image uploads are checked against their magic-byte signatures.
+- Request validation returns client-facing JSON errors, and unexpected server errors use a generic response rather than exposing stack traces.
+- Security headers include `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, and `Permissions-Policy` with camera access allowed for self.
+- No secrets are tracked in the repository; `.env.example` contains placeholders only.
+- **Known advisory:** `npm audit` reports a PostCSS issue bundled inside Next.js 15.x that affects CSS processed at build time. The app does not process untrusted CSS; fixing it requires a major Next.js upgrade, which is deferred.
+
+## 7. Accessibility
+
+- A keyboard-focusable “Skip to main content” link jumps to the main content.
+- Form controls and icon-only buttons have accessible labels; decorative icons are hidden from assistive technology.
+- The audit ledger has a caption and scoped column headers.
+- Live regions announce audit status, errors, and summary updates; keyboard focus has a visible outline.

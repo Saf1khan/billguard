@@ -85,6 +85,13 @@ function StatusBadge({ item }: { item: AuditedLineItem }) {
   }
 }
 
+/**
+ * Renders audited line items with search, status filters, and expandable details.
+ *
+ * @param props Audited items and optional controlled filter state/change callback.
+ * @returns A filterable ledger; an empty list or unmatched filter renders a no-results row.
+ * @remarks An omitted activeTab uses component-local filter state.
+ */
 export default function LineItemTable({
   items,
   activeTab: controlledTab,
@@ -207,14 +214,15 @@ export default function LineItemTable({
       {/* Table Wrapper */}
       <div className="overflow-x-auto rounded-[20px] border border-[#EAEAEA] bg-[#F5F5F5]/50 p-1.5">
         <table className="w-full border-collapse text-left text-[13.5px]">
+          <caption className="sr-only">Itemized audit ledger</caption>
           <thead>
             <tr className="text-[12px] font-medium text-[#525252]">
-              <th className="px-4 py-2.5">Line Item</th>
-              <th className="whitespace-nowrap px-3 py-2.5 text-right">Qty × Rate</th>
-              <th className="whitespace-nowrap px-3 py-2.5 text-right">Billed</th>
-              <th className="whitespace-nowrap px-3 py-2.5">Verdict</th>
-              <th className="px-3 py-2.5">Rule / Policy Citation</th>
-              <th className="whitespace-nowrap px-4 py-2.5 text-right">Impact</th>
+              <th scope="col" className="px-4 py-2.5">Line Item</th>
+              <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-right">Qty × Rate</th>
+              <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-right">Billed</th>
+              <th scope="col" className="whitespace-nowrap px-3 py-2.5">Verdict</th>
+              <th scope="col" className="px-3 py-2.5">Rule / Policy Citation</th>
+              <th scope="col" className="whitespace-nowrap px-4 py-2.5 text-right">Impact</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#EAEAEA] bg-white">

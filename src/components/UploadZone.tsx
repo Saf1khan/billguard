@@ -33,6 +33,13 @@ const AUDIT_STEPS = [
   "Computing room-cap & clinical necessity risks",
 ];
 
+/**
+ * Renders sample, upload, camera, policy, and pasted-text audit controls.
+ *
+ * @param props Audit state, error text, and callbacks for sample or uploaded-bill audits.
+ * @returns The upload form; custom submission is disabled until a file or non-empty bill text exists.
+ * @remarks Camera access may fall back to the browser's native file/camera picker.
+ */
 export default function UploadZone({
   isAuditing,
   onRunSample,
@@ -192,7 +199,7 @@ export default function UploadZone({
           }}
           className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2A2A2A] to-[#141414] px-5 text-[14.5px] font-medium text-white shadow-[0_2px_8px_rgba(20,20,20,0.2)] transition-all hover:-translate-y-[0.5px] hover:from-[#363636] hover:to-[#141414] hover:shadow-[0_4px_12px_rgba(20,20,20,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isAuditing && <Loader2 className="h-4 w-4 animate-spin" />}
+          {isAuditing && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
           Load Sample Emergency Case
         </button>
       </div>
@@ -289,7 +296,7 @@ export default function UploadZone({
                     className="flex items-center justify-between rounded-[14px] border border-[#EAEAEA] bg-white px-3 py-2 text-[13px]"
                   >
                     <div className="flex items-center gap-2 truncate">
-                      <FileText className="h-4 w-4 shrink-0 text-[#141414]" />
+                      <FileText aria-hidden="true" className="h-4 w-4 shrink-0 text-[#141414]" />
                       <span className="truncate font-medium text-[#141414]">
                         {file.name}
                       </span>
@@ -454,7 +461,7 @@ export default function UploadZone({
             onClick={() => setShowTextInputs((v) => !v)}
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#525252] hover:text-[#141414]"
           >
-            <ClipboardList className="h-4 w-4" />
+            <ClipboardList aria-hidden="true" className="h-4 w-4" />
             {showTextInputs ? "Hide text fields" : "Paste bill & discharge text"}
           </button>
 
@@ -463,7 +470,7 @@ export default function UploadZone({
             disabled={isAuditing || !canSubmitCustom}
             className="inline-flex h-11 items-center gap-2 rounded-2xl bg-[#141414] px-5 text-[14.5px] font-medium text-white transition-all hover:bg-black/90 disabled:cursor-not-allowed disabled:bg-[#EAEAEA] disabled:text-[#707070]"
           >
-            {isAuditing && <Loader2 className="h-4 w-4 animate-spin" />}
+            {isAuditing && <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />}
             Run Uploaded Audit
           </button>
         </div>
@@ -518,7 +525,7 @@ export default function UploadZone({
                 onClick={handleCapturePhoto}
                 className="inline-flex h-11 items-center gap-2 rounded-2xl bg-gradient-to-b from-[#2A2A2A] to-[#141414] px-5 text-[14px] font-medium text-white shadow-sm hover:from-[#363636] hover:to-[#141414]"
               >
-                <Camera className="h-4 w-4" />
+                <Camera aria-hidden="true" className="h-4 w-4" />
                 Capture Photo
               </button>
             </div>

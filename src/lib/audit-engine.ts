@@ -125,7 +125,14 @@ function matchAlias(normalizedItem: string, alias: string): boolean {
 }
 
 /**
- * Resolves a PolicyConfig from preset ID, optional room-cap override, and optional consumables rider flag.
+ * Resolves a preset with optional room-cap and consumables-rider overrides.
+ *
+ * @param presets Available policy presets; the first is used when the ID is missing or unknown.
+ * @param policyId Optional preset identifier.
+ * @param customCapStr Optional non-negative numeric cap; `"0"` disables the room cap.
+ * @param consumablesRider Whether List I items are covered by a rider.
+ * @returns A policy copy with valid overrides applied.
+ * @remarks Invalid, non-finite, or negative cap strings are ignored. `presets` must not be empty.
  */
 export function resolvePolicy(
   presets: PolicyConfig[],
@@ -158,8 +165,12 @@ export function resolvePolicy(
 }
 
 /**
- * Matches a normalized bill line item against IRDAI Annexure-I Lists I-IV rules.
- * Skips primary clinical room/ICU/implant categories and genuine prescription medications.
+ * Matches a bill line against applicable IRDAI Annexure-I rules.
+ *
+ * @param item Bill line to classify.
+ * @param presentCategories Categories present on the bill, for parent-tariff rule conditions.
+ * @returns The best match by longest matching alias, or `null` when no rule applies.
+ * @remarks Room rent, ICU, implants, and genuine prescription medications are excluded from matching.
  */
 export function findMatchingIrdaiRule(
   item: LineItem,
@@ -227,8 +238,12 @@ function checkClinicalNecessity(
 }
 
 /**
- * Computes room-rent cap breaches and proportionate deduction ratio.
- * ICU-only stays are exempt from general non-ICU room-rent proportionate deductions.
+ * Computes room-cap analysis and the proportionate-deduction ratio for associated fees.
+ *
+ * @param lineItems Bill lines; non-positive room quantities count as one day.
+ * @param policy Room cap and proportionate-deduction policy settings.
+ * @returns Analysis details and a ratio, which is zero when no applicable breach exists.
+ * @remarks Empty room data, uncapped policies, and ICU-only stays do not trigger a proportionate deduction.
  */
 export function computeRoomRentAnalysis(
   lineItems: LineItem[],
@@ -306,8 +321,14 @@ export function computeRoomRentAnalysis(
 }
 
 /**
- * Pure TypeScript deterministic audit engine.
- * Executes all 3 verification passes without LLM arithmetic:
+ * Audits extracted bill data with deterministic IRDAI, room-cap, and clinical-necessity checks.
+ *
+ * @param params Extracted data, policy, extraction provenance, and optional report metadata.
+ * @returns Audit report with reconciled financial totals and one audited result per input line.
+ * @remarks Empty bills produce zero financial totals; invalid/non-positive quantities are normalized
+ * before auditing. A line's billed amount is partitioned across payable, overcharge, and at-risk values.
+ *
+ * Verification passes (each line receives at most one primary disposition):
  *  1. IRDAI Annexure-I Unbundling & Non-Payable Audit
  *  2. Room-Rent Proportionate Deduction Calculator
  *  3. Clinical Necessity Cross-Check against Discharge Summary

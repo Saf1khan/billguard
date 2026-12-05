@@ -11,6 +11,13 @@ interface ActionPacketModalProps {
   onClose: () => void;
 }
 
+/**
+ * Presents an audit's dispute documents in a copyable and printable dialog.
+ *
+ * @param props Dialog visibility, initial tab, report content, and dismissal callback.
+ * @returns The selected packet dialog, or `null` when closed.
+ * @remarks Clipboard access can be denied; the modal remains usable for manual selection and printing.
+ */
 export default function ActionPacketModal({
   isOpen,
   initialTab = "letter",
@@ -152,12 +159,12 @@ export default function ActionPacketModal({
             >
               {copied ? (
                 <>
-                  <Check className="h-3.5 w-3.5 text-green-600" />
+                  <Check aria-hidden="true" className="h-3.5 w-3.5 text-green-600" />
                   Copied!
                 </>
               ) : (
                 <>
-                  <Copy className="h-3.5 w-3.5" />
+                  <Copy aria-hidden="true" className="h-3.5 w-3.5" />
                   Copy Text
                 </>
               )}
@@ -167,7 +174,7 @@ export default function ActionPacketModal({
               onClick={handlePrint}
               className="inline-flex h-10 items-center gap-1.5 rounded-2xl bg-[#141414] px-4 text-[13px] font-medium text-white transition-all hover:bg-black/90"
             >
-              <Printer className="h-3.5 w-3.5" />
+              <Printer aria-hidden="true" className="h-3.5 w-3.5" />
               Print / PDF
             </button>
           </div>

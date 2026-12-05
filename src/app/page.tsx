@@ -23,6 +23,7 @@ import { runDeterministicAudit } from "@/lib/audit-engine";
 import type { AuditFlagStatus, AuditReport } from "@/types/audit";
 
 type NavSection = "overview" | "upload" | "packet";
+/** Page-level ledger filters, including the combined at-risk category. */
 export type LedgerFilterTab = "ALL" | "AT_RISK" | AuditFlagStatus;
 
 function formatINR(value: number): string {
@@ -31,6 +32,12 @@ function formatINR(value: number): string {
 
 const REQUEST_TIMEOUT_MS = 60_000;
 
+/**
+ * Renders the BillGuard audit workspace and initializes the deterministic sample report.
+ *
+ * @returns The interactive audit dashboard with sample data available on initial render.
+ * @remarks Network audit failures are displayed in the workspace; the bundled sample renders without an API key.
+ */
 export default function HomePage() {
   const [report, setReport] = useState<AuditReport | null>(() =>
     runDeterministicAudit({
@@ -237,7 +244,7 @@ export default function HomePage() {
           >
             <span className="inline-flex items-center gap-2.5">
               <span className="flex size-[34px] items-center justify-center rounded-full bg-gradient-to-br from-[#FF7B45] to-[#E0461A] text-white">
-                <ShieldCheck className="h-4 w-4" />
+                <ShieldCheck aria-hidden="true" className="h-4 w-4" />
               </span>
               <span className="text-[15px] font-semibold text-[#141414]">BillGuard</span>
             </span>
@@ -339,6 +346,7 @@ export default function HomePage() {
               </span>
             </span>
             <ChevronDown
+              aria-hidden="true"
               className={`h-4 w-4 text-[#707070] transition-transform ${
                 profileMenuOpen ? "rotate-180" : ""
               }`}
@@ -366,7 +374,7 @@ export default function HomePage() {
                     }}
                     className="flex w-full items-start gap-2.5 rounded-[14px] p-2.5 text-left transition-colors hover:bg-[#F5F5F5]"
                   >
-                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <ShieldAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                     <div>
                       <p className="text-[13px] font-medium text-[#141414]">
                         {formatINR(report.totals.contestable_overcharges)} IRDAI Overcharges
@@ -387,7 +395,7 @@ export default function HomePage() {
                     }}
                     className="flex w-full items-start gap-2.5 rounded-[14px] p-2.5 text-left transition-colors hover:bg-[#F5F5F5]"
                   >
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                     <div>
                       <p className="text-[13px] font-medium text-[#141414]">
                         Room Cap Breached ({report.room_rent_analysis.proportionate_deduction_pct}%)
@@ -405,7 +413,7 @@ export default function HomePage() {
                     onClick={() => openModal("checklist")}
                     className="flex w-full items-start gap-2.5 rounded-[14px] p-2.5 text-left transition-colors hover:bg-[#F5F5F5]"
                   >
-                    <Stethoscope className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
+                    <Stethoscope aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
                     <div>
                       <p className="text-[13px] font-medium text-[#141414]">
                         {report.doctor_checklist.length} Missing Clinical Note
@@ -442,7 +450,7 @@ export default function HomePage() {
                       className="flex w-full items-center justify-between gap-2 rounded-[12px] px-2.5 py-2 text-left text-[12.5px] font-medium text-[#141414] transition-colors hover:bg-[#F5F5F5]"
                     >
                       <span className="truncate">{preset.name}</span>
-                      {isCurrent && <Check className="h-3.5 w-3.5 shrink-0 text-green-600" />}
+                      {isCurrent && <Check aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-green-600" />}
                     </button>
                   );
                 })}
@@ -456,7 +464,7 @@ export default function HomePage() {
                   }}
                   className="flex w-full items-center gap-2 rounded-[12px] bg-[#141414] px-3 py-2 text-[13px] font-medium text-white transition-colors hover:bg-black/90"
                 >
-                  <Camera className="h-4 w-4" />
+                  <Camera aria-hidden="true" className="h-4 w-4" />
                   Upload or Scan New Bill
                 </button>
               </div>
@@ -542,7 +550,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="space-y-4">
+      <main id="main" className="space-y-4">
         {showUploadPanel && (
           <UploadZone
             isAuditing={isAuditing}

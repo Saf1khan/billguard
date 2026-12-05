@@ -4,6 +4,13 @@ function formatINR(amount: number): string {
   return `₹${Math.round(amount).toLocaleString("en-IN")}`;
 }
 
+/**
+ * Generates copy-ready dispute, clinical-note, and insurer-summary documents from an audit.
+ *
+ * @param report Audit data without a previously generated dispute packet.
+ * @returns The formatted dispute letter, doctor checklist, and TPA cover note.
+ * @remarks Empty overcharge or checklist arrays produce explanatory no-findings text.
+ */
 export function buildDisputePacket(report: Omit<AuditReport, "dispute_packet">): DisputePacket {
   const today = new Date(report.generated_at).toLocaleDateString("en-IN", {
     day: "2-digit",
