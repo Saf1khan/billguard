@@ -14,6 +14,13 @@ function formatINR(value: number): string {
   return `₹${Math.round(value).toLocaleString("en-IN")}`;
 }
 
+/**
+ * Summarizes audited totals, room-cap status, IRDAI findings, and clinical gaps.
+ *
+ * @param props Audit report and callbacks to open packet tabs or filter the ledger.
+ * @returns An audit summary section; empty findings render zero-state labels.
+ * @remarks Extraction warnings are included only when present on the report.
+ */
 const AuditSummary = React.memo(function AuditSummary({
   report,
   onOpenPacketModal,
