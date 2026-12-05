@@ -1,3 +1,4 @@
+/** Categories assigned to normalized hospital bill lines; unknown extracted values become `OTHER`. */
 export type BillCategory =
   | "ROOM_RENT"
   | "ICU"
@@ -10,14 +11,20 @@ export type BillCategory =
   | "OVERHEADS"
   | "OTHER";
 
+/** Identifier for one of the four IRDAI Annexure-I lists. */
 export type IrdaiListType = "LIST_I" | "LIST_II" | "LIST_III" | "LIST_IV";
 
+/** Possible audit classifications; line allocations may be partial for room-cap risk. */
 export type AuditFlagStatus =
   | "APPROVED"
   | "HOSPITAL_OVERCHARGE"
   | "MISSING_DOCTOR_NOTE"
   | "ROOM_CAP_RISK";
 
+/**
+ * Normalized line item from an invoice.
+ * Date and raw source text are optional and may be absent from manual or local extraction.
+ */
 export interface LineItem {
   id: string;
   item_name: string;
@@ -29,6 +36,10 @@ export interface LineItem {
   raw_text?: string;
 }
 
+/**
+ * Policy configuration used by the audit engine.
+ * A zero room cap means uncapped; the optional consumables rider only affects List I.
+ */
 export interface PolicyConfig {
   id: string;
   name: string;
@@ -43,6 +54,7 @@ export interface PolicyConfig {
   description: string;
 }
 
+/** Curated IRDAI rule, including aliases and any parent tariff categories required for matching. */
 export interface IrdaiRule {
   id: string;
   canonical_name: string;
@@ -57,6 +69,10 @@ export interface IrdaiRule {
   dispute_action: string;
 }
 
+/**
+ * Audited bill line with its status, citations, explanation, and financial allocation.
+ * A room-cap risk line can have both payable and at-risk amounts.
+ */
 export interface AuditedLineItem extends LineItem {
   status: AuditFlagStatus;
   verdict_label: string;
@@ -70,6 +86,10 @@ export interface AuditedLineItem extends LineItem {
   doctor_note_suggestion?: string;
 }
 
+/**
+ * Room-rent cap result and proportionate deduction details.
+ * No cap breach is reported for empty room-rent data, uncapped policies, or ICU-only stays.
+ */
 export interface RoomRentAnalysis {
   room_days_billed: number;
   billed_room_rent_per_day: number;
@@ -84,6 +104,7 @@ export interface RoomRentAnalysis {
   explanation: string;
 }
 
+/** Suggested clinical documentation for a bill line missing justification. */
 export interface DoctorChecklistItem {
   item_id: string;
   item_name: string;
@@ -92,6 +113,10 @@ export interface DoctorChecklistItem {
   suggested_note: string;
 }
 
+/**
+ * Extracted and normalized bill metadata, clinical context, and line items.
+ * stated_bill_total is optional and does not replace the sum of line-item amounts.
+ */
 export interface ExtractedBillData {
   hospital_name: string;
   patient_name: string;
@@ -105,6 +130,7 @@ export interface ExtractedBillData {
   stated_bill_total?: number;
 }
 
+/** Extraction output with provenance and warnings; local/sample paths may be used without Gemini. */
 export interface ExtractionResult {
   data: ExtractedBillData;
   modelUsed: string;
@@ -112,6 +138,10 @@ export interface ExtractionResult {
   warnings: string[];
 }
 
+/**
+ * Aggregate bill allocation totals and audit counts.
+ * total_billed reconciles to verified_payable, contestable_overcharges, and at_risk_deductions.
+ */
 export interface AuditTotals {
   total_billed: number;
   verified_payable: number;
@@ -122,12 +152,17 @@ export interface AuditTotals {
   approved_count: number;
 }
 
+/** Generated dispute letter, doctor checklist, and insurer cover note. */
 export interface DisputePacket {
   dispute_letter: string;
   doctor_checklist_text: string;
   tpa_cover_note: string;
 }
 
+/**
+ * Complete audit result with extracted data, financial allocation, and generated action packet.
+ * Line-level allocations reconcile to billed amounts; extraction warnings may be empty.
+ */
 export interface AuditReport {
   audit_id: string;
   generated_at: string;

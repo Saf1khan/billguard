@@ -1,6 +1,11 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import type { BillCategory, ExtractedBillData, ExtractionResult, LineItem } from "@/types/audit";
 
+/**
+ * Uploaded source document represented as text or base64-encoded binary data.
+ *
+ * @remarks Text documents may omit base64Data; binary documents need a MIME type and base64Data.
+ */
 export interface InputDocument {
   name: string;
   mimeType: string;
@@ -84,9 +89,13 @@ function sanitizeCategory(cat: string | undefined): BillCategory {
 }
 
 /**
- * Validates and normalizes an untrusted extraction payload (e.g. from Gemini JSON)
- * into a strict ExtractedBillData structure, rejecting malformed/wrong-type payloads
- * and sanitizing negative amounts or zero quantities.
+ * Validates and normalizes an untrusted extraction payload into bill data.
+ *
+ * @param rawInput Untrusted JSON-like value returned by an extraction model.
+ * @returns Normalized bill metadata and line items with safe scalar defaults.
+ * @throws Error when the payload is not an object, line_items is not an array, or an item is malformed.
+ * @remarks Non-positive quantities become one; negative or invalid totals become zero, and unknown
+ * categories become `OTHER`.
  */
 export function validateAndNormalizeExtractedData(rawInput: unknown): ExtractedBillData {
   if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
@@ -181,8 +190,14 @@ function inferCategoryFromText(name: string): BillCategory {
 }
 
 /**
- * Deterministic local text parser used when GEMINI_API_KEY is absent or all Gemini models fail.
- * Parses structured/semi-structured Indian hospital bill lines (CSV, pipe/tab/colon-delimited, or INR amounts).
+ * Parses recognizable bill lines without calling an external extraction model.
+ *
+ * @param billText Pipe/tab-delimited or recognizable currency-formatted bill text.
+ * @param dischargeText Discharge-summary text used to collect clinical indications.
+ * @param contextNote Optional caregiver context included in extracted indications.
+ * @returns Normalized bill data; unrecognized lines are omitted from line_items.
+ * @remarks If there are no parsed room or ICU days, stay_days defaults to one; empty/unrecognized bill
+ * text produces an empty line_items array.
  */
 export function parseBillTextLocally(
   billText: string,
@@ -316,7 +331,20 @@ export function parseBillTextLocally(
   };
 }
 
+/**
+ * Injectable interface for requesting structured JSON from an extraction model.
+ *
+ * @param params Model identifier, prompt, binary document parts, and response schema.
+ * @returns Response text when generated, or `undefined` when the model returns no text.
+ * @remarks The extractor treats an empty result as a model failure and attempts its fallback chain.
+ */
 export interface GeminiModelRunner {
+  /**
+   * Generates one model response in JSON format.
+   *
+   * @param params Inputs for one model generation attempt.
+   * @returns The generated response text, if available.
+   */
   generateJson(params: {
     model: string;
     prompt: string;
@@ -326,8 +354,12 @@ export interface GeminiModelRunner {
 }
 
 /**
- * Extracts messy hospital bill images, PDFs, or pasted text into normalized JSON using @google/genai
- * with automatic model fallback across active Flash models before local deterministic fallback.
+ * Extracts bill data with Gemini and falls back to local parsing when model extraction is unavailable.
+ *
+ * @param params Documents, optional pasted text and context, and an optional injected model runner.
+ * @returns Normalized data, extraction provenance, and warnings from non-fatal model failures.
+ * @remarks Without a configured API key, only text inputs can be parsed locally; binary-only input
+ * yields no line items if model extraction is unavailable.
  */
 export async function extractBillWithGemini(params: {
   documents: InputDocument[];
