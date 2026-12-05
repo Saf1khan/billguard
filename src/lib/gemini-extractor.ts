@@ -83,39 +83,75 @@ function sanitizeCategory(cat: string | undefined): BillCategory {
   return "OTHER";
 }
 
-function normalizeExtractedData(raw: Partial<ExtractedBillData>): ExtractedBillData {
-  const items: LineItem[] = (raw.line_items ?? []).map((item, idx) => {
-    const qty = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
-    const total = Math.max(0, Number(item.total_amount) || 0);
+/**
+ * Validates and normalizes an untrusted extraction payload (e.g. from Gemini JSON)
+ * into a strict ExtractedBillData structure, rejecting malformed/wrong-type payloads
+ * and sanitizing negative amounts or zero quantities.
+ */
+export function validateAndNormalizeExtractedData(rawInput: unknown): ExtractedBillData {
+  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) {
+    throw new Error("Invalid extraction payload: expected JSON object.");
+  }
+
+  const raw = rawInput as Record<string, unknown>;
+  if (!Array.isArray(raw.line_items)) {
+    throw new Error("Invalid extraction payload: line_items must be an array.");
+  }
+
+  const items: LineItem[] = raw.line_items.map((entry, idx) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new Error(`Invalid line item at index ${idx}: expected object.`);
+    }
+    const item = entry as Record<string, unknown>;
+    if (typeof item.item_name !== "string" || item.item_name.trim() === "") {
+      throw new Error(`Invalid line item at index ${idx}: item_name is required.`);
+    }
+    const rawQty = Number(item.quantity);
+    const qty = Number.isFinite(rawQty) && rawQty > 0 ? rawQty : 1;
+
+    const rawTotal = Number(item.total_amount);
+    const total = Number.isFinite(rawTotal) && rawTotal >= 0 ? rawTotal : 0;
+
+    const rawUnit = Number(item.unit_price);
     const unit =
-      Number(item.unit_price) > 0
-        ? Number(item.unit_price)
+      Number.isFinite(rawUnit) && rawUnit > 0
+        ? rawUnit
         : qty > 0
           ? Math.round((total / qty) * 100) / 100
-          : total;
+          : 0;
+
     return {
-      id: item.id || `ITEM-${String(idx + 1).padStart(3, "0")}`,
-      item_name: String(item.item_name || "Unnamed Line Item").trim(),
-      category: sanitizeCategory(item.category),
+      id: typeof item.id === "string" && item.id ? item.id : `ITEM-${String(idx + 1).padStart(3, "0")}`,
+      item_name: item.item_name.trim(),
+      category: sanitizeCategory(typeof item.category === "string" ? item.category : undefined),
       quantity: qty,
       unit_price: unit,
       total_amount: total > 0 ? total : Math.round(qty * unit),
-      date: item.date,
-      raw_text: item.raw_text,
+      date: typeof item.date === "string" ? item.date : undefined,
+      raw_text: typeof item.raw_text === "string" ? item.raw_text : undefined,
     };
   });
 
+  const strOrDefault = (val: unknown, fallback: string) =>
+    typeof val === "string" && val.trim() ? val.trim() : fallback;
+
+  const stayDaysRaw = Number(raw.stay_days);
+  const statedTotalRaw = Number(raw.stated_bill_total);
+
   return {
-    hospital_name: raw.hospital_name?.trim() || "Hospital (Unspecified)",
-    patient_name: raw.patient_name?.trim() || "Patient",
-    admission_date: raw.admission_date?.trim() || "Not specified",
-    discharge_date: raw.discharge_date?.trim() || "Not specified",
-    stay_days: Number(raw.stay_days) > 0 ? Number(raw.stay_days) : 1,
-    diagnosis: raw.diagnosis?.trim() || "Inpatient Hospitalization",
-    discharge_summary_text: raw.discharge_summary_text?.trim() || "",
-    clinical_indications: Array.isArray(raw.clinical_indications) ? raw.clinical_indications : [],
+    hospital_name: strOrDefault(raw.hospital_name, "Hospital (Unspecified)"),
+    patient_name: strOrDefault(raw.patient_name, "Patient"),
+    admission_date: strOrDefault(raw.admission_date, "Not specified"),
+    discharge_date: strOrDefault(raw.discharge_date, "Not specified"),
+    stay_days: Number.isFinite(stayDaysRaw) && stayDaysRaw > 0 ? stayDaysRaw : 1,
+    diagnosis: strOrDefault(raw.diagnosis, "Inpatient Hospitalization"),
+    discharge_summary_text: strOrDefault(raw.discharge_summary_text, ""),
+    clinical_indications: Array.isArray(raw.clinical_indications)
+      ? raw.clinical_indications.filter((x): x is string => typeof x === "string")
+      : [],
     line_items: items,
-    stated_bill_total: raw.stated_bill_total ? Number(raw.stated_bill_total) : undefined,
+    stated_bill_total:
+      Number.isFinite(statedTotalRaw) && statedTotalRaw > 0 ? statedTotalRaw : undefined,
   };
 }
 
@@ -280,6 +316,15 @@ export function parseBillTextLocally(
   };
 }
 
+export interface GeminiModelRunner {
+  generateJson(params: {
+    model: string;
+    prompt: string;
+    binaryParts: Array<{ inlineData: { data: string; mimeType: string } }>;
+    schema: Schema;
+  }): Promise<string | undefined>;
+}
+
 /**
  * Extracts messy hospital bill images, PDFs, or pasted text into normalized JSON using @google/genai
  * with automatic model fallback across active Flash models before local deterministic fallback.
@@ -289,8 +334,15 @@ export async function extractBillWithGemini(params: {
   pastedBillText?: string;
   pastedDischargeText?: string;
   contextNote?: string;
+  modelRunner?: GeminiModelRunner;
 }): Promise<ExtractionResult> {
-  const { documents, pastedBillText = "", pastedDischargeText = "", contextNote = "" } = params;
+  const {
+    documents,
+    pastedBillText = "",
+    pastedDischargeText = "",
+    contextNote = "",
+    modelRunner,
+  } = params;
   const warnings: string[] = [];
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -340,7 +392,7 @@ export async function extractBillWithGemini(params: {
     .filter(Boolean)
     .join("\n");
 
-  if (!apiKey || apiKey === "your_gemini_api_key_here") {
+  if (!modelRunner && (!apiKey || apiKey === "your_gemini_api_key_here")) {
     warnings.push(
       "GEMINI_API_KEY is not configured; used local deterministic parser. Set GEMINI_API_KEY in .env.local for multimodal PDF/photo extraction."
     );
@@ -359,32 +411,41 @@ export async function extractBillWithGemini(params: {
     };
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const runner: GeminiModelRunner =
+    modelRunner ??
+    (() => {
+      const ai = new GoogleGenAI({ apiKey: apiKey! });
+      return {
+        async generateJson({ model, prompt, binaryParts: parts, schema }) {
+          const response = await ai.models.generateContent({
+            model,
+            contents: [{ role: "user", parts: [{ text: prompt }, ...parts] }],
+            config: {
+              responseMimeType: "application/json",
+              responseSchema: schema,
+              temperature: 0.1,
+            },
+          });
+          return response.text?.trim();
+        },
+      };
+    })();
 
   for (const model of modelChain) {
     try {
-      const response = await ai.models.generateContent({
+      const jsonText = await runner.generateJson({
         model,
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: combinedTextPrompt }, ...binaryParts],
-          },
-        ],
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: BILL_EXTRACTION_SCHEMA,
-          temperature: 0.1,
-        },
+        prompt: combinedTextPrompt,
+        binaryParts,
+        schema: BILL_EXTRACTION_SCHEMA,
       });
 
-      const jsonText = response.text?.trim();
       if (!jsonText) {
         throw new Error(`Empty JSON response from ${model}`);
       }
 
-      const rawParsed = JSON.parse(jsonText) as Partial<ExtractedBillData>;
-      const normalized = normalizeExtractedData(rawParsed);
+      const rawParsed: unknown = JSON.parse(jsonText);
+      const normalized = validateAndNormalizeExtractedData(rawParsed);
 
       if (normalized.line_items.length === 0) {
         throw new Error(`Model ${model} extracted zero line items`);
