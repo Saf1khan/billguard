@@ -60,7 +60,6 @@ export default function UploadZone({
 
   useEffect(() => {
     if (!isAuditing) {
-      setAuditStepIndex(0);
       return;
     }
     const timer = setInterval(() => {
@@ -157,6 +156,7 @@ export default function UploadZone({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setAuditStepIndex(0);
     onRunUploadAudit({
       files,
       policyId,
@@ -186,7 +186,10 @@ export default function UploadZone({
         <button
           type="button"
           disabled={isAuditing}
-          onClick={() => onRunSample(policyId, customRoomCap, consumablesRider)}
+          onClick={() => {
+            setAuditStepIndex(0);
+            onRunSample(policyId, customRoomCap, consumablesRider);
+          }}
           className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#2A2A2A] to-[#141414] px-5 text-[14.5px] font-medium text-white shadow-[0_2px_8px_rgba(20,20,20,0.2)] transition-all hover:-translate-y-[0.5px] hover:from-[#363636] hover:to-[#141414] hover:shadow-[0_4px_12px_rgba(20,20,20,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isAuditing && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -199,15 +202,19 @@ export default function UploadZone({
           {/* Dropzone + Camera Capture */}
           <div className="rounded-[20px] border border-[#EAEAEA] bg-[#F5F5F5]/60 p-3.5 lg:col-span-7">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <label className="text-[13.5px] font-medium text-[#141414]">
+              <label
+                htmlFor="bill-files-input"
+                className="text-[13.5px] font-medium text-[#141414]"
+              >
                 Bill &amp; Discharge Documents
               </label>
               <button
                 type="button"
                 onClick={handleOpenCamera}
+                aria-label="Take photo of hospital bill with camera"
                 className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#EAEAEA] bg-white px-3 text-[12.5px] font-medium text-[#141414] shadow-sm transition-all hover:border-[#141414]/30 hover:bg-[#F5F5F5]"
               >
-                <Camera className="h-3.5 w-3.5 text-[#E0461A]" />
+                <Camera aria-hidden="true" className="h-3.5 w-3.5 text-[#E0461A]" />
                 Take Photo
               </button>
             </div>
@@ -217,11 +224,15 @@ export default function UploadZone({
               type="file"
               accept="image/*"
               capture="environment"
+              aria-label="Capture hospital bill image"
               className="hidden"
               onChange={(e) => handleFilesAdded(e.target.files)}
             />
 
             <div
+              role="button"
+              tabIndex={0}
+              aria-label="Upload itemized hospital bills, discharge notes, or photos"
               onDragOver={(e) => {
                 e.preventDefault();
                 setIsDragging(true);
@@ -233,6 +244,12 @@ export default function UploadZone({
                 handleFilesAdded(e.dataTransfer.files);
               }}
               onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
               className={`flex cursor-pointer flex-col items-center justify-center rounded-[14px] border border-dashed px-4 py-8 text-center transition-all ${
                 isDragging
                   ? "border-[#141414] bg-white"
@@ -240,15 +257,17 @@ export default function UploadZone({
               }`}
             >
               <input
+                id="bill-files-input"
                 ref={fileInputRef}
                 type="file"
                 multiple
                 accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv"
+                aria-label="Select hospital bill and discharge files"
                 className="hidden"
                 onChange={(e) => handleFilesAdded(e.target.files)}
               />
               <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#F5F5F5] text-[#141414]">
-                <Upload className="h-4 w-4" />
+                <Upload aria-hidden="true" className="h-4 w-4" />
               </div>
               <p className="text-[14px] font-medium text-[#141414]">
                 Drop itemized bills, discharge notes, or click to browse
@@ -351,8 +370,12 @@ export default function UploadZone({
               />
             </div>
 
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-[14px] border border-[#EAEAEA] bg-white px-3 py-2.5 text-[13px] font-medium text-[#141414]">
+            <label
+              htmlFor="consumables-rider-checkbox"
+              className="flex cursor-pointer items-center gap-2.5 rounded-[14px] border border-[#EAEAEA] bg-white px-3 py-2.5 text-[13px] font-medium text-[#141414]"
+            >
               <input
+                id="consumables-rider-checkbox"
                 type="checkbox"
                 checked={consumablesRider}
                 onChange={(e) => setConsumablesRider(e.target.checked)}
@@ -367,10 +390,14 @@ export default function UploadZone({
         {showTextInputs && (
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded-[20px] border border-[#EAEAEA] bg-[#F5F5F5]/60 p-3.5">
-              <label className="mb-1.5 block text-[13px] font-medium text-[#141414]">
+              <label
+                htmlFor="pasted-bill-textarea"
+                className="mb-1.5 block text-[13px] font-medium text-[#141414]"
+              >
                 Itemized Bill Text
               </label>
               <textarea
+                id="pasted-bill-textarea"
                 rows={5}
                 value={pastedBillText}
                 onChange={(e) => setPastedBillText(e.target.value)}
@@ -379,10 +406,14 @@ export default function UploadZone({
               />
             </div>
             <div className="rounded-[20px] border border-[#EAEAEA] bg-[#F5F5F5]/60 p-3.5">
-              <label className="mb-1.5 block text-[13px] font-medium text-[#141414]">
+              <label
+                htmlFor="pasted-discharge-textarea"
+                className="mb-1.5 block text-[13px] font-medium text-[#141414]"
+              >
                 Discharge Summary / Notes
               </label>
               <textarea
+                id="pasted-discharge-textarea"
                 rows={5}
                 value={pastedDischargeText}
                 onChange={(e) => setPastedDischargeText(e.target.value)}
@@ -394,8 +425,12 @@ export default function UploadZone({
         )}
 
         {isAuditing && (
-          <div className="flex items-center gap-3 rounded-[14px] border border-[#EAEAEA] bg-[#F5F5F5]/70 px-4 py-3 text-[13px] text-[#141414]">
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#E0461A]" />
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-3 rounded-[14px] border border-[#EAEAEA] bg-[#F5F5F5]/70 px-4 py-3 text-[13px] text-[#141414]"
+          >
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin text-[#E0461A]" />
             <span>
               Step {auditStepIndex + 1} of {AUDIT_STEPS.length}: {AUDIT_STEPS[auditStepIndex]}...
             </span>
@@ -403,8 +438,12 @@ export default function UploadZone({
         )}
 
         {errorMessage && (
-          <div className="flex items-start gap-2 rounded-[14px] border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-700">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="flex items-start gap-2 rounded-[14px] border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-700"
+          >
+            <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
@@ -434,6 +473,9 @@ export default function UploadZone({
       {cameraOpen && (
         <div
           onClick={handleCloseCamera}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="camera-modal-title"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
         >
           <div
@@ -441,7 +483,7 @@ export default function UploadZone({
             className="w-full max-w-lg overflow-hidden rounded-[24px] border border-[#EAEAEA] bg-white p-4 shadow-2xl"
           >
             <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-[16px] font-medium text-[#141414]">
+              <h3 id="camera-modal-title" className="text-[16px] font-medium text-[#141414]">
                 Capture Hospital Bill Photo
               </h3>
               <button

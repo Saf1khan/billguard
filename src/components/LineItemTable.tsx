@@ -152,10 +152,14 @@ export default function LineItemTable({
         </h2>
 
         <div className="relative w-full lg:w-72">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#525252]" />
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#525252]"
+          />
           <input
             id="ledger-search-input"
             type="text"
+            aria-label="Search line items or IRDAI rules"
             placeholder="Search items or IRDAI rules..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -166,13 +170,19 @@ export default function LineItemTable({
 
       {/* Segmented Filter Control */}
       <div className="mb-4 overflow-x-auto">
-        <div className="inline-flex items-center gap-1 rounded-[14px] border border-[#EAEAEA] bg-[#F5F5F5] p-1">
+        <div
+          role="tablist"
+          aria-label="Filter audited line items"
+          className="inline-flex items-center gap-1 rounded-[14px] border border-[#EAEAEA] bg-[#F5F5F5] p-1"
+        >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
                 onClick={() => setActiveTab(tab.id)}
                 className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-[13px] font-medium transition-all ${
                   isActive
@@ -222,12 +232,20 @@ export default function LineItemTable({
                 return (
                   <React.Fragment key={item.id}>
                     <tr
+                      tabIndex={0}
+                      aria-expanded={isExpanded}
                       onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setExpandedId(isExpanded ? null : item.id);
+                        }
+                      }}
                       className="cursor-pointer transition-colors hover:bg-[#F5F5F5]/60"
                     >
                       <td className="px-4 py-3 align-middle">
                         <div className="flex items-start gap-2">
-                          <span className="mt-0.5 text-[#525252]">
+                          <span aria-hidden="true" className="mt-0.5 text-[#525252]">
                             {isExpanded ? (
                               <ChevronUp className="h-4 w-4" />
                             ) : (

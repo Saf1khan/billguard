@@ -124,7 +124,44 @@ function matchAlias(normalizedItem: string, alias: string): boolean {
   return regex.test(normalizedItem);
 }
 
-function findMatchingIrdaiRule(
+/**
+ * Resolves a PolicyConfig from preset ID, optional room-cap override, and optional consumables rider flag.
+ */
+export function resolvePolicy(
+  presets: PolicyConfig[],
+  policyId?: string | null,
+  customCapStr?: string | null,
+  consumablesRider?: boolean
+): PolicyConfig {
+  const base = presets.find((p) => p.id === policyId) ?? presets[0];
+
+  let resolved: PolicyConfig = {
+    ...base,
+    consumablesRider: Boolean(consumablesRider),
+  };
+
+  if (customCapStr !== undefined && customCapStr !== null && customCapStr !== "") {
+    const customCap = Number(customCapStr);
+    if (!Number.isNaN(customCap) && Number.isFinite(customCap) && customCap >= 0) {
+      resolved = {
+        ...resolved,
+        room_rent_cap_per_day: customCap,
+        proportionate_deduction_applies: customCap > 0,
+        name:
+          customCap === 0
+            ? `${base.name} (No Room Cap Override)`
+            : `${base.name} (Custom Cap: ₹${customCap.toLocaleString("en-IN")}/day)`,
+      };
+    }
+  }
+  return resolved;
+}
+
+/**
+ * Matches a normalized bill line item against IRDAI Annexure-I Lists I-IV rules.
+ * Skips primary clinical room/ICU/implant categories and genuine prescription medications.
+ */
+export function findMatchingIrdaiRule(
   item: LineItem,
   presentCategories: Set<BillCategory>
 ): IrdaiRule | null {
@@ -189,7 +226,11 @@ function checkClinicalNecessity(
   return null;
 }
 
-function computeRoomRentAnalysis(
+/**
+ * Computes room-rent cap breaches and proportionate deduction ratio.
+ * ICU-only stays are exempt from general non-ICU room-rent proportionate deductions.
+ */
+export function computeRoomRentAnalysis(
   lineItems: LineItem[],
   policy: PolicyConfig
 ): {
@@ -200,7 +241,10 @@ function computeRoomRentAnalysis(
   const icuItems = lineItems.filter((i) => i.category === "ICU");
 
   const roomDaysBilled = roomItems.reduce((acc, i) => acc + (i.quantity > 0 ? i.quantity : 1), 0);
-  const totalRoomBilled = roomItems.reduce((acc, i) => acc + i.total_amount, 0);
+  const totalRoomBilled = roomItems.reduce(
+    (acc, i) => acc + Math.max(0, Number(i.total_amount) || 0),
+    0
+  );
 
   const isPureIcuStay = roomItems.length === 0 && icuItems.length > 0;
   const billedPerDay =
@@ -238,7 +282,8 @@ function computeRoomRentAnalysis(
     };
   }
 
-  const ratio = (billedPerDay - policy.room_rent_cap_per_day) / billedPerDay;
+  const ratio =
+    billedPerDay > 0 ? (billedPerDay - policy.room_rent_cap_per_day) / billedPerDay : 0;
   const pct = Number((ratio * 100).toFixed(2));
   const excessRoomTotal = Math.round((billedPerDay - policy.room_rent_cap_per_day) * roomDaysBilled);
 
@@ -274,6 +319,8 @@ export function runDeterministicAudit(params: {
   extractionSource: "gemini" | "local-fallback" | "sample-case";
   extractionWarnings?: string[];
   contextNote?: string;
+  auditId?: string;
+  generatedAt?: string;
 }): AuditReport {
   const {
     extracted,
@@ -282,19 +329,38 @@ export function runDeterministicAudit(params: {
     extractionSource,
     extractionWarnings = [],
     contextNote,
+    auditId: customAuditId,
+    generatedAt: customGeneratedAt,
   } = params;
 
-  const presentCategories = new Set<BillCategory>(extracted.line_items.map((i) => i.category));
+  const sanitizedItems: LineItem[] = (extracted.line_items ?? []).map((rawItem, idx) => {
+    const qty = Number(rawItem.quantity) > 0 ? Number(rawItem.quantity) : 1;
+    const total = Math.max(0, Number(rawItem.total_amount) || 0);
+    const unit =
+      Number(rawItem.unit_price) > 0
+        ? Number(rawItem.unit_price)
+        : Math.round((total / qty) * 100) / 100;
+    return {
+      ...rawItem,
+      id: rawItem.id || `ITEM-${String(idx + 1).padStart(3, "0")}`,
+      item_name: String(rawItem.item_name || "Unnamed Line Item").trim(),
+      quantity: qty,
+      unit_price: unit,
+      total_amount: total,
+    };
+  });
+
+  const presentCategories = new Set<BillCategory>(sanitizedItems.map((i) => i.category));
   const combinedClinicalText = [
     extracted.diagnosis,
     extracted.discharge_summary_text,
-    ...extracted.clinical_indications,
+    ...(extracted.clinical_indications ?? []),
   ]
     .filter(Boolean)
     .join(" | ");
 
   const { analysis: roomAnalysis, proportionateRatio } = computeRoomRentAnalysis(
-    extracted.line_items,
+    sanitizedItems,
     policy
   );
 
@@ -302,7 +368,7 @@ export function runDeterministicAudit(params: {
   const doctorChecklist: DoctorChecklistItem[] = [];
   let totalProportionateRisk = 0;
 
-  for (const item of extracted.line_items) {
+  for (const item of sanitizedItems) {
     // PASS 1: IRDAI Annexure-I Lookup
     const irdaiRule = findMatchingIrdaiRule(item, presentCategories);
     if (irdaiRule) {
@@ -427,8 +493,8 @@ export function runDeterministicAudit(params: {
   const flagged_count = auditedItems.filter((i) => i.status !== "APPROVED").length;
   const approved_count = auditedItems.length - flagged_count;
 
-  const auditId = `BG-${Date.now().toString(36).toUpperCase()}`;
-  const generatedAt = new Date().toISOString();
+  const auditId = customAuditId || `BG-${Date.now().toString(36).toUpperCase()}`;
+  const generatedAt = customGeneratedAt || new Date().toISOString();
 
   const partialReport: Omit<AuditReport, "dispute_packet"> = {
     audit_id: auditId,

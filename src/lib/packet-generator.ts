@@ -5,10 +5,11 @@ function formatINR(amount: number): string {
 }
 
 export function buildDisputePacket(report: Omit<AuditReport, "dispute_packet">): DisputePacket {
-  const today = new Date().toLocaleDateString("en-IN", {
+  const today = new Date(report.generated_at).toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Kolkata",
   });
 
   const overchargeItems = report.line_items.filter((i) => i.status === "HOSPITAL_OVERCHARGE");

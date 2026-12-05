@@ -17,12 +17,18 @@ export default function ActionPacketModal({
   report,
   onClose,
 }: ActionPacketModalProps) {
-  const [activeTab, setActiveTab] = useState<"letter" | "checklist" | "tpa">(initialTab);
+  const [tabOverride, setTabOverride] = useState<{
+    sessionKey: string;
+    tab: "letter" | "checklist" | "tpa";
+  } | null>(null);
   const [copied, setCopied] = useState(false);
 
-  React.useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab, isOpen]);
+  const sessionKey = `${isOpen}-${initialTab}`;
+  const activeTab =
+    tabOverride?.sessionKey === sessionKey ? tabOverride.tab : initialTab;
+  const setActiveTab = (tab: "letter" | "checklist" | "tpa") => {
+    setTabOverride({ sessionKey, tab });
+  };
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -59,6 +65,9 @@ export default function ActionPacketModal({
   return (
     <div
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="packet-modal-title"
       className="print-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
     >
       <div
@@ -68,7 +77,10 @@ export default function ActionPacketModal({
         {/* Modal Header */}
         <div className="no-print flex items-center justify-between border-b border-[#EAEAEA] px-6 py-4">
           <div>
-            <h3 className="text-[18px] font-medium tracking-[-0.02em] text-[#141414]">
+            <h3
+              id="packet-modal-title"
+              className="text-[18px] font-medium tracking-[-0.02em] text-[#141414]"
+            >
               Defense Packet · {report.audit_id}
             </h3>
             <p className="text-[13px] text-[#525252]">
@@ -87,9 +99,11 @@ export default function ActionPacketModal({
 
         {/* Tabs & Actions */}
         <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/60 px-6 py-3">
-          <div className="flex flex-wrap gap-2">
+          <div role="tablist" aria-label="Defense packet sections" className="flex flex-wrap gap-2">
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === "letter"}
               onClick={() => setActiveTab("letter")}
               className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-[13px] font-medium transition-all ${
                 activeTab === "letter"
@@ -97,11 +111,13 @@ export default function ActionPacketModal({
                   : "bg-white text-[#141414] border border-gray-200 hover:bg-gray-100"
               }`}
             >
-              <FileText className="h-3.5 w-3.5" />
+              <FileText aria-hidden="true" className="h-3.5 w-3.5" />
               Dispute Letter
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === "checklist"}
               onClick={() => setActiveTab("checklist")}
               className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-[13px] font-medium transition-all ${
                 activeTab === "checklist"
@@ -109,11 +125,13 @@ export default function ActionPacketModal({
                   : "bg-white text-[#141414] border border-gray-200 hover:bg-gray-100"
               }`}
             >
-              <Stethoscope className="h-3.5 w-3.5" />
+              <Stethoscope aria-hidden="true" className="h-3.5 w-3.5" />
               Doctor Checklist ({report.doctor_checklist.length})
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === "tpa"}
               onClick={() => setActiveTab("tpa")}
               className={`inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-[13px] font-medium transition-all ${
                 activeTab === "tpa"
@@ -121,7 +139,7 @@ export default function ActionPacketModal({
                   : "bg-white text-[#141414] border border-gray-200 hover:bg-gray-100"
               }`}
             >
-              <ShieldCheck className="h-3.5 w-3.5" />
+              <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
               TPA Summary
             </button>
           </div>

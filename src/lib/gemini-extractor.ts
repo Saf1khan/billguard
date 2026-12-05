@@ -180,7 +180,7 @@ export function parseBillTextLocally(
   }
 
   const parsedItems: LineItem[] = [];
-  const skipHeaderPattern = /^(total|grand total|sub ?total|net payable|amount paid|balance|bill no|invoice|gstin|sl\.?\s*no|sr\.?\s*no|particulars|description|hospital\s*:|patient|admission|discharge|diagnosis)/i;
+  const skipHeaderPattern = /^(total|grand total|sub ?total|net payable|amount paid|balance|bill no|invoice|gstin|sl\.?\s*no|sr\.?\s*no|particulars|description|hospital\s*:|patient(?:\s*name)?\s*:|admission(?:\s*date)?\s*:|discharge(?:\s*date)?\s*:|diagnosis\s*:)/i;
 
   for (const line of lines) {
     if (skipHeaderPattern.test(line)) continue;

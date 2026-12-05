@@ -1,39 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { POLICY_PRESETS, SAMPLE_CONTEXT_NOTE, SAMPLE_EMERGENCY_CASE } from "@/data/sample-case";
-import { runDeterministicAudit } from "@/lib/audit-engine";
+import { resolvePolicy, runDeterministicAudit } from "@/lib/audit-engine";
 import { extractBillWithGemini, type InputDocument } from "@/lib/gemini-extractor";
-import type { PolicyConfig } from "@/types/audit";
 
 export const runtime = "nodejs";
 
-function resolvePolicy(
-  policyId?: string | null,
-  customCapStr?: string | null,
-  consumablesRider?: boolean
-): PolicyConfig {
-  const base =
-    POLICY_PRESETS.find((p) => p.id === policyId) ?? POLICY_PRESETS[0];
+const MAX_TEXT_LENGTH = 50_000;
+const MAX_UPLOAD_FILES = 10;
 
-  let resolved: PolicyConfig = {
-    ...base,
-    consumablesRider: Boolean(consumablesRider),
-  };
-
-  if (customCapStr !== undefined && customCapStr !== null && customCapStr !== "") {
-    const customCap = Number(customCapStr);
-    if (!Number.isNaN(customCap) && customCap >= 0) {
-      resolved = {
-        ...resolved,
-        room_rent_cap_per_day: customCap,
-        proportionate_deduction_applies: customCap > 0,
-        name:
-          customCap === 0
-            ? `${base.name} (No Room Cap Override)`
-            : `${base.name} (Custom Cap: ₹${customCap.toLocaleString("en-IN")}/day)`,
-      };
-    }
-  }
-  return resolved;
+function sanitizeTextInput(value: unknown): string {
+  if (typeof value !== "string") return "";
+  return value.trim().slice(0, MAX_TEXT_LENGTH);
 }
 
 export async function POST(request: NextRequest) {
@@ -61,6 +38,7 @@ export async function POST(request: NextRequest) {
       }
 
       const policy = resolvePolicy(
+        POLICY_PRESETS,
         body.policyId,
         body.customRoomCap !== undefined && body.customRoomCap !== null
           ? String(body.customRoomCap)
@@ -68,18 +46,22 @@ export async function POST(request: NextRequest) {
         body.consumablesRider
       );
 
+      const pastedBillText = sanitizeTextInput(body.pastedBillText);
+      const pastedDischargeText = sanitizeTextInput(body.pastedDischargeText);
+      const contextNote = sanitizeTextInput(body.contextNote);
+
       if (body.mode === "sample") {
         const report = runDeterministicAudit({
           extracted: SAMPLE_EMERGENCY_CASE,
           policy,
           modelUsed: "sample-case-deterministic",
           extractionSource: "sample-case",
-          contextNote: body.contextNote || SAMPLE_CONTEXT_NOTE,
+          contextNote: contextNote || SAMPLE_CONTEXT_NOTE,
         });
         return NextResponse.json(report);
       }
 
-      if (!body.pastedBillText || !body.pastedBillText.trim()) {
+      if (!pastedBillText) {
         return NextResponse.json(
           { error: "Please provide itemized bill text or upload bill files." },
           { status: 400 }
@@ -88,9 +70,9 @@ export async function POST(request: NextRequest) {
 
       const extraction = await extractBillWithGemini({
         documents: [],
-        pastedBillText: body.pastedBillText || "",
-        pastedDischargeText: body.pastedDischargeText || "",
-        contextNote: body.contextNote || "",
+        pastedBillText,
+        pastedDischargeText,
+        contextNote,
       });
 
       if (extraction.data.line_items.length === 0) {
@@ -130,11 +112,11 @@ export async function POST(request: NextRequest) {
     const policyId = formData.get("policyId")?.toString();
     const customCap = formData.get("customRoomCap")?.toString();
     const consumablesRider = formData.get("consumablesRider")?.toString() === "true";
-    const pastedBillText = formData.get("pastedBillText")?.toString() || "";
-    const pastedDischargeText = formData.get("pastedDischargeText")?.toString() || "";
-    const contextNote = formData.get("contextNote")?.toString() || "";
+    const pastedBillText = sanitizeTextInput(formData.get("pastedBillText")?.toString());
+    const pastedDischargeText = sanitizeTextInput(formData.get("pastedDischargeText")?.toString());
+    const contextNote = sanitizeTextInput(formData.get("contextNote")?.toString());
 
-    const policy = resolvePolicy(policyId, customCap, consumablesRider);
+    const policy = resolvePolicy(POLICY_PRESETS, policyId, customCap, consumablesRider);
 
     if (mode === "sample") {
       const report = runDeterministicAudit({
@@ -147,7 +129,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(report);
     }
 
-    const uploadedFiles = formData.getAll("files");
+    const uploadedFiles = formData.getAll("files").slice(0, MAX_UPLOAD_FILES);
     const documents: InputDocument[] = [];
 
     for (const entry of uploadedFiles) {

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { Info } from "lucide-react";
 import type { AuditFlagStatus, AuditReport, IrdaiListType } from "@/types/audit";
 
@@ -14,7 +14,7 @@ function formatINR(value: number): string {
   return `₹${Math.round(value).toLocaleString("en-IN")}`;
 }
 
-export default function AuditSummary({
+const AuditSummary = React.memo(function AuditSummary({
   report,
   onOpenPacketModal,
   onFilterLedger,
@@ -26,23 +26,26 @@ export default function AuditSummary({
       ? ((totals.total_potential_savings / totals.total_billed) * 100).toFixed(1)
       : "0.0";
 
-  const listStats = (listType: IrdaiListType) => {
-    const matched = report.line_items.filter(
-      (i) => i.status === "HOSPITAL_OVERCHARGE" && i.matched_irdai_list === listType
-    );
-    return {
-      count: matched.length,
-      amount: matched.reduce((acc, i) => acc + i.contestable_amount, 0),
+  const { list1, list2, list3, list4 } = useMemo(() => {
+    const calc = (listType: IrdaiListType) => {
+      const matched = report.line_items.filter(
+        (i) => i.status === "HOSPITAL_OVERCHARGE" && i.matched_irdai_list === listType
+      );
+      return {
+        count: matched.length,
+        amount: matched.reduce((acc, i) => acc + i.contestable_amount, 0),
+      };
     };
-  };
-
-  const list1 = listStats("LIST_I");
-  const list2 = listStats("LIST_II");
-  const list3 = listStats("LIST_III");
-  const list4 = listStats("LIST_IV");
+    return {
+      list1: calc("LIST_I"),
+      list2: calc("LIST_II"),
+      list3: calc("LIST_III"),
+      list4: calc("LIST_IV"),
+    };
+  }, [report.line_items]);
 
   return (
-    <section className="space-y-4">
+    <section aria-label="Audit summary" aria-live="polite" className="space-y-4">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {/* CARD 1: Financial Defense Overview */}
         <section className="card-surface flex flex-col p-[18px]">
@@ -92,6 +95,7 @@ export default function AuditSummary({
               <button
                 type="button"
                 onClick={() => onFilterLedger?.("APPROVED")}
+                aria-label={`Filter ledger by Verified Payable items (${formatINR(totals.verified_payable)})`}
                 className="rounded-[14px] border border-[#EAEAEA] bg-white p-2.5 text-left transition-all hover:-translate-y-[1px] hover:border-[#D4D4D4] hover:shadow-sm"
               >
                 <div className="text-[12.5px] font-medium text-[#525252]">Payable</div>
@@ -104,6 +108,7 @@ export default function AuditSummary({
               <button
                 type="button"
                 onClick={() => onFilterLedger?.("HOSPITAL_OVERCHARGE")}
+                aria-label={`Filter ledger by IRDAI Overcharges (${formatINR(totals.contestable_overcharges)})`}
                 className="rounded-[14px] border border-[#EAEAEA] bg-white p-2.5 text-left transition-all hover:-translate-y-[1px] hover:border-[#D4D4D4] hover:shadow-sm"
               >
                 <div className="text-[12.5px] font-medium text-[#525252]">Overcharge</div>
@@ -116,6 +121,7 @@ export default function AuditSummary({
               <button
                 type="button"
                 onClick={() => onFilterLedger?.("AT_RISK")}
+                aria-label={`Filter ledger by At Risk Deductions (${formatINR(totals.at_risk_deductions)})`}
                 className="rounded-[14px] border border-[#EAEAEA] bg-white p-2.5 text-left transition-all hover:-translate-y-[1px] hover:border-[#D4D4D4] hover:shadow-sm"
               >
                 <div className="text-[12.5px] font-medium text-[#525252]">At Risk</div>
@@ -301,8 +307,11 @@ export default function AuditSummary({
       </div>
 
       {report.extraction_warnings.length > 0 && (
-        <div className="flex items-start gap-2.5 rounded-[20px] border border-[#EAEAEA] bg-white px-4 py-3 text-[12.5px] text-[#525252] shadow-soft">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#525252]" />
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-[20px] border border-[#EAEAEA] bg-white px-4 py-3 text-[12.5px] text-[#525252] shadow-soft"
+        >
+          <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#525252]" />
           <div className="space-y-0.5">
             {report.extraction_warnings.map((w, i) => (
               <p key={i}>{w}</p>
@@ -312,4 +321,6 @@ export default function AuditSummary({
       )}
     </section>
   );
-}
+});
+
+export default AuditSummary;

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bell,
@@ -18,7 +18,8 @@ import UploadZone from "@/components/UploadZone";
 import AuditSummary from "@/components/AuditSummary";
 import LineItemTable from "@/components/LineItemTable";
 import ActionPacketModal from "@/components/ActionPacketModal";
-import { POLICY_PRESETS } from "@/data/sample-case";
+import { POLICY_PRESETS, SAMPLE_CONTEXT_NOTE, SAMPLE_EMERGENCY_CASE } from "@/data/sample-case";
+import { runDeterministicAudit } from "@/lib/audit-engine";
 import type { AuditFlagStatus, AuditReport } from "@/types/audit";
 
 type NavSection = "overview" | "upload" | "packet";
@@ -29,7 +30,17 @@ function formatINR(value: number): string {
 }
 
 export default function HomePage() {
-  const [report, setReport] = useState<AuditReport | null>(null);
+  const [report, setReport] = useState<AuditReport | null>(() =>
+    runDeterministicAudit({
+      extracted: SAMPLE_EMERGENCY_CASE,
+      policy: POLICY_PRESETS[0],
+      modelUsed: "sample-case-deterministic",
+      extractionSource: "sample-case",
+      contextNote: SAMPLE_CONTEXT_NOTE,
+      auditId: "BG-SAMPLE-001",
+      generatedAt: "2026-12-05T07:30:00.000Z",
+    })
+  );
   const [isAuditing, setIsAuditing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -42,10 +53,39 @@ export default function HomePage() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const navRightRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    void handleRunSample("preset-5l-1pct", "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const handleRunSample = useCallback(
+    async (
+      policyId: string,
+      customRoomCap: string,
+      consumablesRider = false
+    ) => {
+      setIsAuditing(true);
+      setErrorMessage(null);
+      try {
+        const res = await fetch("/api/audit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: "sample",
+            policyId,
+            customRoomCap: customRoomCap === "" ? null : Number(customRoomCap),
+            consumablesRider,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to run sample audit");
+        }
+        setReport(data as AuditReport);
+        setShowUploadPanel(false);
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : "Failed to run sample audit");
+      } finally {
+        setIsAuditing(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -67,37 +107,6 @@ export default function HomePage() {
       window.removeEventListener("keydown", handleEsc);
     };
   }, []);
-
-  const handleRunSample = async (
-    policyId: string,
-    customRoomCap: string,
-    consumablesRider = false
-  ) => {
-    setIsAuditing(true);
-    setErrorMessage(null);
-    try {
-      const res = await fetch("/api/audit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "sample",
-          policyId,
-          customRoomCap: customRoomCap === "" ? null : Number(customRoomCap),
-          consumablesRider,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to run sample audit");
-      }
-      setReport(data as AuditReport);
-      setShowUploadPanel(false);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to run sample audit");
-    } finally {
-      setIsAuditing(false);
-    }
-  };
 
   const handleRunUploadAudit = async (payload: {
     files: File[];
@@ -189,7 +198,10 @@ export default function HomePage() {
   return (
     <div className="mx-auto max-w-7xl p-6">
       {/* Main Floating Pill Navbar */}
-      <nav className="relative z-30 mb-4 flex items-center justify-between gap-3 xl:mb-5">
+      <nav
+        aria-label="Primary navigation"
+        className="relative z-30 mb-4 flex items-center justify-between gap-3 xl:mb-5"
+      >
         {/* Left Side: Mobile Toggle & Brand Pill */}
         <div className="flex items-center gap-2">
           <button
@@ -274,6 +286,8 @@ export default function HomePage() {
             <button
               type="button"
               disabled={!report}
+              aria-haspopup="true"
+              aria-expanded={alertsOpen}
               onClick={() => {
                 setProfileMenuOpen(false);
                 setAlertsOpen((v) => !v);
@@ -282,7 +296,7 @@ export default function HomePage() {
               aria-label="View audit alerts"
               title="Audit Alerts"
             >
-              <Bell className="h-4 w-4" />
+              <Bell aria-hidden="true" className="h-4 w-4" />
               {report && report.totals.flagged_count > 0 && (
                 <span className="absolute right-2 top-2 size-2 rounded-full bg-orange-500 ring-2 ring-white" />
               )}
@@ -296,7 +310,9 @@ export default function HomePage() {
               setProfileMenuOpen((v) => !v);
             }}
             className="flex h-[52px] items-center gap-2.5 rounded-full border border-transparent bg-white py-1.5 pl-1.5 pr-3.5 shadow-soft transition-colors hover:border-[#EAEAEA]"
+            aria-haspopup="true"
             aria-expanded={profileMenuOpen}
+            aria-label="Switch insurance policy or upload new bill"
             title="Switch policy or upload bill"
           >
             <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F7A072] to-[#F05A28] text-[13px] font-semibold text-white">
