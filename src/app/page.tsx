@@ -29,6 +29,8 @@ function formatINR(value: number): string {
   return `₹${Math.round(value).toLocaleString("en-IN")}`;
 }
 
+const REQUEST_TIMEOUT_MS = 60_000;
+
 export default function HomePage() {
   const [report, setReport] = useState<AuditReport | null>(() =>
     runDeterministicAudit({
@@ -108,7 +110,7 @@ export default function HomePage() {
     };
   }, []);
 
-  const handleRunUploadAudit = async (payload: {
+  const handleRunUploadAudit = useCallback(async (payload: {
     files: File[];
     policyId: string;
     customRoomCap: string;
@@ -119,6 +121,8 @@ export default function HomePage() {
   }) => {
     setIsAuditing(true);
     setErrorMessage(null);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       const formData = new FormData();
       formData.append("mode", "upload");
@@ -138,6 +142,7 @@ export default function HomePage() {
       const res = await fetch("/api/audit", {
         method: "POST",
         body: formData,
+        signal: controller.signal,
       });
       const data = await res.json();
       if (!res.ok) {
@@ -146,11 +151,18 @@ export default function HomePage() {
       setReport(data as AuditReport);
       setShowUploadPanel(false);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Audit failed");
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMessage(
+          "Audit timed out after 60 seconds. Please upload a smaller file or paste itemized bill text."
+        );
+      } else {
+        setErrorMessage(err instanceof Error ? err.message : "Audit failed");
+      }
     } finally {
+      clearTimeout(timeoutId);
       setIsAuditing(false);
     }
-  };
+  }, []);
 
   const openModal = (tab: "letter" | "checklist" | "tpa" = "letter") => {
     setAlertsOpen(false);
