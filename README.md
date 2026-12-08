@@ -110,3 +110,7 @@ Measured line coverage: audit engine 97.93%, overall 87.37%.
 - Form controls and icon-only buttons have accessible labels; decorative icons are hidden from assistive technology.
 - The audit ledger has a caption and scoped column headers.
 - Live regions announce audit status, errors, and summary updates; keyboard focus has a visible outline.
+
+## License
+
+BillGuard is licensed under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE) for details.
